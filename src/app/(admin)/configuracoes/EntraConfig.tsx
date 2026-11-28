@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { salvarEntraAction } from "./actionsEntra";
 
 type Props = {
@@ -42,7 +42,12 @@ export default function EntraConfig({ tenantId, clientId, temSegredo, urlLogin, 
   const [segredo, setSegredo] = useState("");
   const [login, setLogin] = useState(urlLogin || sugestao?.login || "");
   const [onedrive, setOnedrive] = useState(urlOneDrive || sugestao?.onedrive || "");
-  const http = typeof window !== "undefined" && window.location.protocol === "http:";
+  // lido só no navegador (no servidor é false): calcular durante a renderização quebrava a hidratação em http://
+  const http = useSyncExternalStore(
+    () => () => {},
+    () => window.location.protocol === "http:",
+    () => false,
+  );
   const configurado = Boolean(tenantId && clientId && temSegredo);
 
   return (

@@ -221,6 +221,8 @@ Crie `.env` na raiz do projeto. **Nunca o envie ao git** (já está no `.gitigno
 | `ENTRA_REDIRECT_URI` | para login Microsoft | `https://SEU-DOMINIO/api/auth/microsoft/callback`. Idêntica à cadastrada no aplicativo. |
 | `ONEDRIVE_REDIRECT_URI` | para fichas e backup | `https://SEU-DOMINIO/api/onedrive/callback`. Idêntica à cadastrada no aplicativo. |
 | `PUSHBIRD_WEBHOOK_URL` | opcional | Webhook que envia notificação ao celular quando alguém se inscreve no Cerco. |
+| `NEXT_PUBLIC_SENTRY_DSN` | opcional | Projeto do Sentry que recebe os erros do sistema (servidor e navegador). |
+| `DISCORD_WEBHOOK_URL` | opcional | Webhook de um canal do Discord que recebe um alerta a cada erro (os mesmos que vão para o Sentry). Configure em **Configurações › Alertas de erro no Discord**, que testa o link antes de gravar. O mesmo erro só é avisado uma vez a cada 10 minutos (as repetições aparecem contadas no aviso seguinte) e no máximo 30 avisos por hora. Funciona mesmo sem o Sentry configurado. |
 | `COOKIE_SECURE` | opcional | `false` permite acessar por HTTP em rede local (o instalador grava; ligar o túnel remove). Padrão: seguro em produção. |
 | `BACKUP_PASSPHRASE` | para backup | Senha do backup criptografado (16+ caracteres; `openssl rand -base64 33`). **Guarde no cofre de senhas, fora do servidor.** |
 | `RESTAURACAO_CODIGO` | só na instalação | Código de uso único da tela `/restaurar`; o instalador gera e ele some depois de restaurar. |

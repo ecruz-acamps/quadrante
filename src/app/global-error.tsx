@@ -2,10 +2,13 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
+import { relatarErro } from "@/lib/alertaDiscordCliente";
 
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
     Sentry.captureException(error);
+    // sem o Sentry configurado, o alerta vai direto para o Discord
+    if (!process.env.NEXT_PUBLIC_SENTRY_DSN && process.env.NODE_ENV === "production") relatarErro(error);
   }, [error]);
 
   return (

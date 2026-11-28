@@ -10,6 +10,8 @@ import { lerStatusAtualizacao, verificarDisponivel } from "@/lib/atualizacaoSist
 import AtualizarSistema from "./AtualizarSistema";
 import OneDriveConfig from "./OneDriveConfig";
 import EntraConfig from "./EntraConfig";
+import DiscordConfig from "./DiscordConfig";
+import { webhookMascarado } from "@/lib/alertaDiscord";
 import { urlsSugeridas } from "@/lib/entraConfig";
 import { entraConfigurado } from "@/lib/microsoftAuth";
 
@@ -62,6 +64,9 @@ export default async function ConfiguracoesPage({
         </a>
         <a href="#notificacoes" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Notificações
+        </a>
+        <a href="#discord" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
+          Discord
         </a>
       </nav>
 
@@ -150,6 +155,11 @@ export default async function ConfiguracoesPage({
         <h2 className="font-medium text-[var(--ink)] mb-3">Notificações</h2>
         <NotificacoesNativas inscritos={inscritosWebPush} vapidPublicKey={process.env.VAPID_PUBLIC_KEY ?? null} />
         <PushbirdDevices devices={dispositivosPushbird} />
+      </section>
+
+      <section id="discord" className="scroll-mt-4 mt-10">
+        <h2 className="font-medium text-[var(--ink)] mb-3">Alertas de erro no Discord</h2>
+        <DiscordConfig atual={webhookMascarado(process.env.DISCORD_WEBHOOK_URL)} />
       </section>
     </div>
   );
