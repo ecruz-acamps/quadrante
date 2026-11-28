@@ -31,7 +31,7 @@ import { reservarHorarioCerco } from "./cercoReserva";
 import { edicaoDe } from "./missoes";
 import { gerarCodigo6Digitos, checarConflitoServo } from "./conflitoServo";
 import { validarELiberarCodigo } from "./liberacaoConflito";
-import { notificarPushbird, notificarQuadrante, enviarWebPush } from "./notificacoes";
+import { alertar, notificarQuadrante } from "./notificacoes";
 import { excedeuLimite, limparLimite, ipDoCliente } from "./rateLimit";
 
 // ---------- auth ----------
@@ -697,12 +697,16 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
       expiraEm: new Date(Date.now() + 15 * 60 * 1000),
     },
   });
-  await notificarPushbird(
-    "conflito",
-    "Liberação de servo pendente",
+  await alertar(
+    "liberacao",
+    `Liberação de servo pendente: ${pessoa.nome}`,
     conflito?.aviso
-      ? `${pessoa.nome} (${conflito.aviso}) está sendo cadastrado em "${missaoDestino.nome}". Para APROVAR, informe o código de liberação: ${codigo} (válido por 15 min). Para negar, ignore.`
-      : `${pessoa.nome} já é servo ativo em "${missaoOrigemNome}" e está sendo cadastrado em "${missaoDestino.nome}". Código de liberação: ${codigo} (válido por 15 min).`
+      ? `${pessoa.nome} (${conflito.aviso}) está sendo cadastrado em "${missaoDestino.nome}". Para APROVAR, informe o código de liberação. Para negar, ignore.`
+      : `${pessoa.nome} já é servo ativo em "${missaoOrigemNome}" e está sendo cadastrado em "${missaoDestino.nome}". Para APROVAR, informe o código de liberação. Para negar, ignore.`,
+    [
+      { name: "Código de liberação", value: `**${codigo}**` },
+      { name: "Válido por", value: "15 minutos" },
+    ],
   );
   return { ok: true } as const;
 }
@@ -918,12 +922,11 @@ export async function inscreverCerco(_prev: unknown, formData: FormData) {
     return { error: `Esse horário já atingiu o limite de ${missao.cercoMaxPorHorario} pessoas. Escolha outro.` };
   }
 
-  notificarPushbird(
-    "cerco",
-    "Cerco de Jericó",
-    `${existente.pessoa.nome} (${existente.setor}) escolheu ${horario}h`,
-    missao.nome
-  );
+  void alertar("cerco", `Cerco de Jericó: ${existente.pessoa.nome} escolheu ${horario}`, "", [
+    { name: "Setor", value: existente.setor },
+    { name: "Horário", value: horario },
+    { name: "Missão", value: missao.nome },
+  ]);
 
   revalidatePath(`/cerco/${missao.cercoSlug}`);
   revalidatePath("/cerco-dashboard");
@@ -1507,78 +1510,6 @@ export async function definirOcultarNaExportacao(pessoaId: number, ocultar: bool
   await requireRole("SUPER");
   await db.pessoa.update({ where: { id: pessoaId }, data: { ocultarNaExportacao: ocultar } });
   revalidatePath("/configuracoes");
-}
-
-// ---------- dispositivos Pushbird (notificações push) ----------
-export async function criarPushbirdDevice(formData: FormData) {
-  await requireRole("SUPER");
-  const nome = String(formData.get("nome") || "").trim();
-  const webhookUrl = String(formData.get("webhookUrl") || "").trim();
-  if (!nome || !webhookUrl) return;
-  await db.pushbirdDevice.create({
-    data: {
-      nome,
-      webhookUrl,
-      notificarConflito: formData.get("notificarConflito") === "on",
-      notificarCerco: formData.get("notificarCerco") === "on",
-      notificarQuadrante: formData.get("notificarQuadrante") === "on",
-    },
-  });
-  revalidatePath("/configuracoes");
-}
-
-export async function atualizarPushbirdDevice(formData: FormData) {
-  await requireRole("SUPER");
-  const id = Number(formData.get("id"));
-  const nome = String(formData.get("nome") || "").trim();
-  const webhookUrl = String(formData.get("webhookUrl") || "").trim();
-  if (!id || !nome || !webhookUrl) return;
-  await db.pushbirdDevice.update({
-    where: { id },
-    data: {
-      nome,
-      webhookUrl,
-      notificarConflito: formData.get("notificarConflito") === "on",
-      notificarCerco: formData.get("notificarCerco") === "on",
-      notificarQuadrante: formData.get("notificarQuadrante") === "on",
-    },
-  });
-  revalidatePath("/configuracoes");
-}
-
-export async function excluirPushbirdDevice(formData: FormData) {
-  await requireRole("SUPER");
-  await db.pushbirdDevice.delete({ where: { id: Number(formData.get("id")) } });
-  revalidatePath("/configuracoes");
-}
-
-// ---------- notificações nativas (Web Push) ----------
-export async function salvarWebPush(input: {
-  nome: string;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-}) {
-  await requireRole("SUPER");
-  const nome = input.nome.trim() || "Meu celular";
-  if (!input.endpoint || !input.p256dh || !input.auth) return;
-  await db.webPushSubscription.upsert({
-    where: { endpoint: input.endpoint },
-    create: { nome, endpoint: input.endpoint, p256dh: input.p256dh, auth: input.auth },
-    update: { nome, p256dh: input.p256dh, auth: input.auth },
-  });
-  revalidatePath("/configuracoes");
-}
-
-export async function excluirWebPush(formData: FormData) {
-  await requireRole("SUPER");
-  await db.webPushSubscription.delete({ where: { id: Number(formData.get("id")) } });
-  revalidatePath("/configuracoes");
-}
-
-export async function testarWebPush() {
-  await requireRole("SUPER");
-  await enviarWebPush(null, "Quadrante", "Teste de notificação nativa ✅");
 }
 
 // ---------- controle por núcleo ----------

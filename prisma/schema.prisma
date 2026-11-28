@@ -7,28 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model PushbirdDevice {
-  id                Int     @id @default(autoincrement())
-  nome              String
-  webhookUrl        String
-  notificarConflito Boolean @default(true) // liberação de servo (MFA de conflito ao adicionar)
-  notificarCerco    Boolean @default(true) // pessoa escolheu horário no Cerco de Jericó
-  notificarQuadrante Boolean @default(true) // servo adicionado, recusou, desistiu ou excluído
-}
-
-// Aparelho inscrito em notificações nativas (Web Push / PWA), uma linha por aparelho.
-model WebPushSubscription {
-  id                 Int      @id @default(autoincrement())
-  nome               String
-  endpoint           String   @unique
-  p256dh             String
-  auth               String
-  notificarConflito  Boolean  @default(true)
-  notificarCerco     Boolean  @default(true)
-  notificarQuadrante Boolean  @default(true)
-  criadoEm           DateTime @default(now())
-}
-
 model Usuario {
   id    Int    @id @default(autoincrement())
   nome  String

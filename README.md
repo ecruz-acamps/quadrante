@@ -56,7 +56,7 @@ Itens do menu lateral do painel administrativo:
 | **Quadrante de Servos** | Tela principal. Servos agrupados por setor em cards recolhíveis; edição inline de função, camiseta, cerco e pagamento; adicionar, editar, excluir, marcar "disse não"/"desistiu"; filtros por nome e setor; exportação para Excel; **comparar com outra edição** (painel lateral com arrastar-e-soltar para trazer pessoas para um setor); **Chamar Evangelização**. |
 | **Inscrição de servos** | Formulário público `/servir/<slug>` (mesmo apelido do Cerco, fechado até o SUPER abrir) para quem quer servir na missão. Nome, CPF, celular, estado civil (casado informa nome e celular do cônjuge) e "você pode servir?" são fixos; as demais perguntas (nascimento, acampamentos feitos, setores já servidos, paróquia, pastoral…) são **editáveis** pelo SUPER: criar, reordenar, desativar, obrigatória ou opcional, 7 tipos (texto curto/longo, sim/não, escolha uma/várias, número, data) e opção "Outra". Um conjunto de perguntas vale para todas as missões. A triagem lista os candidatos com filtros, respostas, **cônjuges ligados** quando os dois se candidatam à mesma missão, pessoas parecidas já cadastradas e aprovação para um setor (cria o servo; respeita o bloqueio de missões próximas com o código de liberação). Exporta para Excel. |
 | **Formação** | Presença nas formações e motivo de falta de cada servo. |
-| **Cerco de Jericó** | Dashboard das vagas por horário e inscrição pública por link (`/cerco/<slug>`), com notificação no celular a cada inscrição. A página pública funciona como PWA (com tela offline). |
+| **Cerco de Jericó** | Dashboard das vagas por horário e inscrição pública por link (`/cerco/<slug>`), com alerta no Discord (canal Cerco de Jericó) a cada inscrição. A página pública funciona como PWA (com tela offline). |
 | **Camisetas** | Contagem por tamanho para o pedido. |
 | **Camisetas Neocampistas** | Neocampistas separados por tribo (e `SEM TRIBO`) com o tamanho da camiseta ao lado, contagem por tamanho de cada tribo e total geral; quem está sem tamanho aparece destacado. |
 | **Por Setor / Por Cidade** | Visões agregadas da missão. |
@@ -70,7 +70,7 @@ Itens do menu lateral do painel administrativo:
 | **Possíveis Duplicatas** | Detecta pessoas cadastradas duas vezes; permite ignorar falsos positivos. |
 | **Missões** | Cria e edita acampamentos (tipo, ano, valores, link do Cerco, mês). |
 | **Usuários** | Contas do sistema e quais missões cada uma enxerga. |
-| **Configurações** | Liga/desliga o Cerco público, cadastra aparelhos de notificação (Pushbird) e concentra os **backups** (download do banco e conexão com o **OneDrive**, que guarda as fichas preenchidas e o backup diário). |
+| **Configurações** | Liga/desliga o Cerco público, configura os **canais do Discord** que recebem os alertas e concentra os **backups** (download do banco e conexão com o **OneDrive**, que guarda as fichas preenchidas e o backup diário). |
 
 ### Perfis de acesso
 
@@ -109,7 +109,7 @@ Nada desta lista está em produção. Cada item tem spec e/ou plano em `docs/sup
 - **ExcelJS** para exportação de planilhas
 - **bcryptjs** para senhas; sessão por cookie assinado (HMAC), invalidável via `Usuario.sessaoVersao`
 - Login por senha **ou Microsoft** (Microsoft Entra ID, restrito ao tenant da organização)
-- Microsoft Graph (OneDrive/SharePoint) para as fichas preenchidas e o backup; Pushbird para notificações no celular
+- Microsoft Graph (OneDrive/SharePoint) para as fichas preenchidas e o backup; Discord (webhooks) para os alertas
 - **PM2** para manter o processo no ar
 
 > Esta versão do Next.js tem mudanças em relação ao que muitos tutoriais mostram. Antes de alterar convenções
@@ -220,9 +220,14 @@ Crie `.env` na raiz do projeto. **Nunca o envie ao git** (já está no `.gitigno
 | `ENTRA_CLIENT_ID` / `ENTRA_CLIENT_SECRET` | para login Microsoft e OneDrive | ID e segredo do aplicativo registrado no Entra (ver [Microsoft Entra e OneDrive](#microsoft-entra-e-onedrive)). |
 | `ENTRA_REDIRECT_URI` | para login Microsoft | `https://SEU-DOMINIO/api/auth/microsoft/callback`. Idêntica à cadastrada no aplicativo. |
 | `ONEDRIVE_REDIRECT_URI` | para fichas e backup | `https://SEU-DOMINIO/api/onedrive/callback`. Idêntica à cadastrada no aplicativo. |
-| `PUSHBIRD_WEBHOOK_URL` | opcional | Webhook que envia notificação ao celular quando alguém se inscreve no Cerco. |
 | `NEXT_PUBLIC_SENTRY_DSN` | opcional | Projeto do Sentry que recebe os erros do sistema (servidor e navegador). |
-| `DISCORD_WEBHOOK_URL` | opcional | Webhook de um canal do Discord que recebe um alerta a cada erro (os mesmos que vão para o Sentry). Configure em **Configurações › Alertas de erro no Discord**, que testa o link antes de gravar. O mesmo erro só é avisado uma vez a cada 10 minutos (as repetições aparecem contadas no aviso seguinte) e no máximo 30 avisos por hora. Funciona mesmo sem o Sentry configurado. |
+| `DISCORD_WEBHOOK_URL` | opcional | Canal **Erros do sistema**: um alerta a cada erro (os mesmos que vão para o Sentry). O mesmo erro só é avisado uma vez a cada 10 minutos (as repetições aparecem contadas no aviso seguinte) e no máximo 30 avisos por hora. Funciona mesmo sem o Sentry configurado. |
+| `DISCORD_WEBHOOK_LIBERACAO` | opcional | Canal **Liberação de servos**: pedido de liberação de quem já serve em outra missão, com o código de 6 dígitos. |
+| `DISCORD_WEBHOOK_CERCO` | opcional | Canal **Cerco de Jericó**: cada inscrição no link público. |
+| `DISCORD_WEBHOOK_QUADRANTE` | opcional | Canal **Mudanças no Quadrante**: servo adicionado, sim, não, desistiu, mudou de setor, excluído. |
+| `DISCORD_WEBHOOK_OPERACAO` | opcional | Canal **Backup e operação**: backup que falhou ou atrasou. Também recebe os tipos sem canal próprio (e, sem ele, vão para o de erros). |
+
+Os `DISCORD_WEBHOOK_*` são configurados em **Configurações › Alertas no Discord**, que testa cada link antes de gravar. `PUSHBIRD_WEBHOOK_URL` e `VAPID_*` de instalações antigas não são mais usadas e podem ser apagadas do `.env`.
 | `COOKIE_SECURE` | opcional | `false` permite acessar por HTTP em rede local (o instalador grava; ligar o túnel remove). Padrão: seguro em produção. |
 | `BACKUP_PASSPHRASE` | para backup | Senha do backup criptografado (16+ caracteres; `openssl rand -base64 33`). **Guarde no cofre de senhas, fora do servidor.** |
 | `RESTAURACAO_CODIGO` | só na instalação | Código de uso único da tela `/restaurar`; o instalador gera e ele some depois de restaurar. |
@@ -357,7 +362,7 @@ O script `scripts/backup-to-drive.ts` roda **todo dia às 03:00** e:
 1. tira um snapshot consistente do banco (`VACUUM INTO`) e confere `PRAGMA integrity_check`;
 2. compacta o snapshot + `.env` e **criptografa com gpg (AES256)**; a senha é `BACKUP_PASSPHRASE`, no `.env`;
 3. envia `quadrante-backup-AAAA-MM-DD-HHMM.tar.gz.gpg` à pasta **Backups** do OneDrive, confere o tamanho e mantém as **45 cópias mais recentes**;
-4. grava `/var/log/quadrante/ultimo-backup-ok`. Se algo falhar, manda **alerta no celular** (Pushbird) e sai com erro.
+4. grava `/var/log/quadrante/ultimo-backup-ok`. Se algo falhar, manda **alerta no Discord** (canal Backup e operação) e sai com erro.
 
 Sem `BACKUP_PASSPHRASE` o script se recusa a enviar (nunca sobe backup sem criptografia).
 

@@ -1,5 +1,5 @@
 /*
- * Alarme de silêncio: avisa no celular se o último backup bem-sucedido tem mais de LIMITE_HORAS.
+ * Alarme de silêncio: avisa no Discord (canal Backup e operação) se o último backup bem-sucedido tem mais de LIMITE_HORAS.
  * Cobre o caso em que o próprio backup nem chega a rodar (cron parado, servidor fora do ar).
  * Uso (cron diário, algumas horas depois do backup): npx tsx scripts/verificar-backup.ts
  */
