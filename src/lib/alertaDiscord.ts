@@ -1,8 +1,10 @@
 // Alerta de erro no Discord: cada erro que vai para o Sentry também vira uma mensagem num canal do Discord
-// (webhook em DISCORD_WEBHOOK_URL, configurado em Configurações › Alertas no Discord).
+// (canal "Erros do sistema" de lib/canaisDiscord, configurado em Configurações › Alertas no Discord).
 // Sem dependências do Node: roda no servidor (Node e edge) e o resumo também é montado no navegador.
 // O mesmo erro (mesmo tipo e mensagem) vai no máximo uma vez a cada 10 minutos; as repetições são contadas e
 // aparecem na mensagem seguinte. No total, no máximo 30 mensagens por hora, para não lotar o canal.
+
+import { webhookDoCanal } from "./canaisDiscord";
 
 export type OrigemErro = "servidor" | "navegador";
 
@@ -203,7 +205,7 @@ export function zerarControleDiscord() {
 
 // Manda o alerta sem atrasar nem derrubar quem chamou: nunca lança erro.
 export function avisarDiscord(r: ResumoErro, origem: OrigemErro): void {
-  const url = process.env.DISCORD_WEBHOOK_URL;
+  const url = webhookDoCanal("erros");
   if (!url) return;
   const { enviar, repeticoes } = decidirEnvio(`${origem}|${r.titulo}`);
   if (!enviar) return;

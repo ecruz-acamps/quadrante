@@ -1,8 +1,6 @@
 import { requireRole, getMissaoAtiva } from "@/lib/auth";
 import { db } from "@/lib/db";
 import CercoPublicoToggle from "./CercoPublicoToggle";
-import PushbirdDevices from "./PushbirdDevices";
-import NotificacoesNativas from "./NotificacoesNativas";
 import ExportacaoOculta from "./ExportacaoOculta";
 import TunelCloudflare from "./TunelCloudflare";
 import { lerStatusTunel } from "@/lib/auxiliarTunel";
@@ -12,6 +10,7 @@ import OneDriveConfig from "./OneDriveConfig";
 import EntraConfig from "./EntraConfig";
 import DiscordConfig from "./DiscordConfig";
 import { webhookMascarado } from "@/lib/alertaDiscord";
+import { CANAIS, canal, destinoDoCanal } from "@/lib/canaisDiscord";
 import { urlsSugeridas } from "@/lib/entraConfig";
 import { entraConfigurado } from "@/lib/microsoftAuth";
 
@@ -26,8 +25,6 @@ export default async function ConfiguracoesPage({
   const tunel = await lerStatusTunel();
   const [atualizacao, disponivel] = await Promise.all([lerStatusAtualizacao(), verificarDisponivel()]);
   const missao = await getMissaoAtiva();
-  const dispositivosPushbird = await db.pushbirdDevice.findMany({ orderBy: { nome: "asc" } });
-  const inscritosWebPush = await db.webPushSubscription.findMany({ select: { id: true, nome: true }, orderBy: { nome: "asc" } });
   const ocultas = await db.pessoa.findMany({
     where: { ocultarNaExportacao: true },
     select: { id: true, nome: true },
@@ -62,11 +59,8 @@ export default async function ConfiguracoesPage({
         <a href="#exportacao" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Exportação
         </a>
-        <a href="#notificacoes" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Notificações
-        </a>
         <a href="#discord" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Discord
+          Alertas (Discord)
         </a>
       </nav>
 
@@ -151,15 +145,20 @@ export default async function ConfiguracoesPage({
         <ExportacaoOculta ocultas={ocultas} candidatas={candidatas} />
       </section>
 
-      <section id="notificacoes" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Notificações</h2>
-        <NotificacoesNativas inscritos={inscritosWebPush} vapidPublicKey={process.env.VAPID_PUBLIC_KEY ?? null} />
-        <PushbirdDevices devices={dispositivosPushbird} />
-      </section>
-
       <section id="discord" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Alertas de erro no Discord</h2>
-        <DiscordConfig atual={webhookMascarado(process.env.DISCORD_WEBHOOK_URL)} />
+        <h2 className="font-medium text-[var(--ink)] mb-3">Alertas no Discord</h2>
+        <DiscordConfig
+          canais={CANAIS.map((c) => {
+            const destino = destinoDoCanal(c.id);
+            return {
+              id: c.id,
+              nome: c.nome,
+              descricao: c.descricao,
+              atual: webhookMascarado(process.env[c.env]),
+              destino: destino && destino !== c.id ? canal(destino).nome : null,
+            };
+          })}
+        />
       </section>
     </div>
   );

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { marcarAceitou } from "@/lib/actions";
 
-// "Disse sim": confirma que a pessoa aceitou servir e avisa pelo Pushbird.
+// "Disse sim": confirma que a pessoa aceitou servir e avisa no Discord (canal Mudanças no Quadrante).
 export default function AceitouButton({ servoId, confirmado }: { servoId: number; confirmado: boolean }) {
   const router = useRouter();
   const [enviando, setEnviando] = useState(false);

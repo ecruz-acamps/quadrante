@@ -5,7 +5,7 @@
  *   2. compacta snapshot + .env e CRIPTOGRAFA (gpg AES256, senha BACKUP_PASSPHRASE do .env)
  *   3. envia ao OneDrive, confere o tamanho, apaga os mais antigos (RETENCAO)
  *   4. grava o marcador de sucesso lido por scripts/verificar-backup.ts
- * Qualquer falha manda alerta no celular (Pushbird) e sai com código 1. Sem BACKUP_PASSPHRASE não envia nada.
+ * Qualquer falha manda alerta no Discord (canal Backup e operação) e sai com código 1. Sem BACKUP_PASSPHRASE não envia nada.
  *
  * Uso: npx tsx scripts/backup-to-drive.ts   (agendado no cron; ver README)
  */
