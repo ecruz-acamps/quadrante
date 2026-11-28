@@ -27,7 +27,8 @@ export default function PrefichasConfig({ url: urlAtual, temChave }: { url: stri
         CPF, registrando o acampamento e a tribo.
       </p>
       <p className="text-xs text-[var(--ink-soft)]/70">
-        A chave é gerada nas pré-fichas, em <strong>Configurações › Integração com o Quadrante › Gerar chave</strong>.
+        Antes, ligue a integração para este acampamento no <strong>painel central</strong> das pré-fichas (coluna
+        Quadrante). Depois gere a chave nas pré-fichas, em <strong>Configurações › Integração com o Quadrante › Gerar chave</strong>.
       </p>
       <p className="text-sm">
         Situação:{" "}
