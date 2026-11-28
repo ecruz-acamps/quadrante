@@ -3,6 +3,8 @@ import { criarMissao, selecionarMissao } from "@/lib/actions";
 import { TIPOS_MISSAO, MESES } from "@/lib/constants";
 import { requireRole } from "@/lib/auth";
 import ExcluirMissaoButton from "./ExcluirMissaoButton";
+import { prefichasConfigurada } from "@/lib/prefichas";
+import { sincronizarMissaoAction } from "./actionsPrefichas";
 
 export default async function MissoesPage() {
   await requireRole("SUPER");
@@ -10,6 +12,7 @@ export default async function MissoesPage() {
     orderBy: { id: "desc" },
     include: { _count: { select: { servos: true, neocampistas: true } } },
   });
+  const integrada = prefichasConfigurada();
 
   return (
     <div className="max-w-3xl">
@@ -25,6 +28,23 @@ export default async function MissoesPage() {
                 {m.mes && m.anoCalendario ? ` · ${MESES.find((x) => x.value === m.mes)?.label}/${m.anoCalendario}` : ""} ·{" "}
                 {m._count.servos} servos · {m._count.neocampistas} neocampistas · cerco: /cerco/{m.cercoSlug}
               </div>
+              {integrada && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                  {m.prefichasErro ? (
+                    <span className="text-[var(--signal)]">Pré-fichas: {m.prefichasErro}</span>
+                  ) : m.prefichasAcampamento ? (
+                    <span className="text-[var(--success)]">Pré-fichas: ligada ao {m.prefichasAcampamento}</span>
+                  ) : (
+                    <span className="text-[var(--ink-soft)]/70">Pré-fichas: ainda não sincronizada</span>
+                  )}
+                  {(m.prefichasErro || !m.prefichasAcampamento) && (
+                    <form action={sincronizarMissaoAction}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <button className="btn-link text-xs">Sincronizar</button>
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <form action={selecionarMissao}>
