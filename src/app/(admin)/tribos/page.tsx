@@ -145,7 +145,7 @@ export default async function TribosPage() {
                   {t.lideres.map((l) => (
                     <span
                       key={l.id}
-                      className="text-xs bg-[var(--brass)]/15 text-[var(--ink)] rounded-full px-2 py-1 border border-[var(--brass)]/30"
+                      className="text-xs bg-[var(--sky)]/10 text-[var(--ink)] rounded-full px-2 py-1 border border-[var(--sky)]/30"
                     >
                       {l.servo.pessoa.nome}
                       <form action={removerLiderTribo} className="inline ml-1">

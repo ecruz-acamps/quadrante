@@ -45,7 +45,7 @@ export default async function ConfiguracoesPage({
       <h1 className="page-title mb-6">Configurações</h1>
 
       <nav className="flex gap-4 mb-6 text-sm border-b border-[var(--line)]">
-        <a href="#backup" className="px-1 pb-2 border-b-2 border-[var(--brass)] text-[var(--ink)] font-medium">
+        <a href="#backup" className="px-1 pb-2 border-b-2 border-[var(--sky)] text-[var(--ink)] font-medium">
           Backup
         </a>
         <a href="#acesso" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
@@ -89,7 +89,7 @@ export default async function ConfiguracoesPage({
           </p>
           <a
             href="/api/backup?completo=1"
-            className="inline-block rounded px-4 py-2 border border-[var(--brass)] text-[var(--ink)] font-medium"
+            className="inline-block rounded px-4 py-2 border border-[var(--sky)] text-[var(--ink)] font-medium"
           >
             Baixar para levar a outro servidor
           </a>

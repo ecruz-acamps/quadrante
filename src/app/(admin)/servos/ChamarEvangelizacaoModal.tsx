@@ -44,7 +44,7 @@ export default function ChamarEvangelizacaoModal({ missaoDestinoId }: { missaoDe
   return (
     <>
       <button type="button" onClick={abrir} className="qd-btn qd-btn-ghost">
-        <Icon name="megaphone" className="h-4 w-4 text-[var(--brass)]" />
+        <Icon name="megaphone" className="h-4 w-4 text-[var(--sky)]" />
         Chamar Evangelização
       </button>
 

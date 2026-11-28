@@ -22,7 +22,7 @@ export default async function UsuariosPage() {
             <div>
               <div className="font-medium">
                 {u.nome}
-                <span className="ml-2 text-[0.65rem] font-[var(--font-plex-mono)] text-[var(--brass)] border border-[var(--brass)]/40 rounded px-1 py-px align-middle">
+                <span className="ml-2 text-[0.65rem] font-[var(--font-plex-mono)] text-[var(--sky)] border border-[var(--sky)]/40 rounded px-1 py-px align-middle">
                   {u.role}
                 </span>
               </div>
@@ -37,7 +37,7 @@ export default async function UsuariosPage() {
               )}
             </div>
             <div className="flex items-center gap-3">
-              <a href={`/usuarios/${u.id}`} className="text-sm font-medium text-[var(--ink)] transition-colors hover:text-[var(--brass)]">
+              <a href={`/usuarios/${u.id}`} className="text-sm font-medium text-[var(--ink)] transition-colors hover:text-[var(--sky)]">
                 Editar
               </a>
               {u.id !== atual.id && (

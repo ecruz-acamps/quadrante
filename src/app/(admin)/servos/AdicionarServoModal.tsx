@@ -142,7 +142,7 @@ export default function AdicionarServoModal({
         </button>
       ) : (
         <button type="button" onClick={() => setAberto(true)} className="qd-btn qd-btn-soft px-3 py-2 text-xs">
-          <Icon name="plus" className="h-3.5 w-3.5 text-[var(--brass)]" />
+          <Icon name="plus" className="h-3.5 w-3.5 text-[var(--sky)]" />
           <span>
             Adicionar<span className="hidden sm:inline"> servo</span>
           </span>
@@ -172,14 +172,14 @@ export default function AdicionarServoModal({
             </div>
 
             {selecionada ? (
-              <div className="flex items-center justify-between rounded border border-[var(--brass)]/40 bg-[var(--paper)] px-3 py-2">
+              <div className="flex items-center justify-between rounded border border-[var(--sky)]/40 bg-[var(--paper)] px-3 py-2">
                 <div>
                   <div className="text-sm font-medium text-[var(--ink)]">{selecionada.nome}</div>
                   <div className="text-xs text-[var(--ink-soft)]">
                     {[selecionada.cidade, `${selecionada.missoes} missões`].filter(Boolean).join(" · ")}
 {selecionada.neocampista && <> · <NeocampistaBadge info={selecionada.neocampista} /></>}
                     {selecionada.origem === "campista" && (
-                      <span className="ml-2 text-[0.65rem] border border-[var(--brass)]/40 rounded px-1 py-px text-[var(--brass)]">
+                      <span className="ml-2 text-[0.65rem] border border-[var(--sky)]/40 rounded px-1 py-px text-[var(--sky)]">
                         ex-campista
                       </span>
                     )}
@@ -231,7 +231,7 @@ export default function AdicionarServoModal({
                           <div className="text-sm font-medium text-[var(--ink)] flex items-center gap-2">
                             {p.nome}
                             {p.origem === "campista" && (
-                              <span className="text-[0.65rem] border border-[var(--brass)]/40 rounded px-1 py-px text-[var(--brass)]">
+                              <span className="text-[0.65rem] border border-[var(--sky)]/40 rounded px-1 py-px text-[var(--sky)]">
                                 ex-campista
                               </span>
                             )}

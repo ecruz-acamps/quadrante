@@ -60,7 +60,7 @@ export default async function FormacaoPage({ searchParams }: { searchParams: Pro
         {/* download de arquivo: <a> de propósito, <Link> tentaria navegar */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href={`/formacao/exportar${setor ? `?setor=${encodeURIComponent(setor)}` : ""}`} className="qd-btn qd-btn-ghost">
-          <Icon name="download" className="h-4 w-4 text-[var(--brass)]" />
+          <Icon name="download" className="h-4 w-4 text-[var(--sky)]" />
           Exportar quem faltou
         </a>
       </div>

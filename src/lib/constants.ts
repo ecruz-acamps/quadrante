@@ -53,15 +53,16 @@ export const CORES_TRIBO = [
   "TRIBO MARROM",
 ];
 
+// as cores do anel da logo oficial
 export const COR_TRIBO_HEX: Record<string, string> = {
-  "TRIBO AZUL": "#2255A4",
-  "TRIBO VERMELHA": "#B4342A",
-  "TRIBO VERDE": "#2E7D46",
-  "TRIBO AMARELA": "#D9A62E",
-  "TRIBO LARANJA": "#D2691E",
-  "TRIBO ROXA": "#6B3FA0",
-  "TRIBO PRETA": "#2A2A2A",
-  "TRIBO MARROM": "#6B4226",
+  "TRIBO AZUL": "#034CAB",
+  "TRIBO VERMELHA": "#FE0113",
+  "TRIBO VERDE": "#6EAB06",
+  "TRIBO AMARELA": "#F4E031",
+  "TRIBO LARANJA": "#FF7D01",
+  "TRIBO ROXA": "#9C4E9A",
+  "TRIBO PRETA": "#000000",
+  "TRIBO MARROM": "#765810",
 };
 
 export const MESES = [

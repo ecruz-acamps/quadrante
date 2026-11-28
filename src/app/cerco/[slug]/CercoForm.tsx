@@ -22,7 +22,7 @@ function Comprovante({ dados, onAlterar }: { dados: DadosComprovante; onAlterar:
   return (
     <div className="card p-6 space-y-5" role="status">
       <div className="text-center">
-        <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--brass)]">Inscrição confirmada</p>
+        <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--sky)]">Inscrição confirmada</p>
         <h2 className="font-[var(--font-spectral)] text-2xl text-[var(--ink)] mt-1">Obrigado por servir!</h2>
       </div>
 

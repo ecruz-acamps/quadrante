@@ -96,7 +96,7 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
           <Link
             key={valor}
             href={href({ status: valor })}
-            className={`px-1 pb-2 ${status === valor ? "border-b-2 border-[var(--brass)] font-medium text-[var(--ink)]" : "text-[var(--ink-soft)]/70"}`}
+            className={`px-1 pb-2 ${status === valor ? "border-b-2 border-[var(--sky)] font-medium text-[var(--ink)]" : "text-[var(--ink-soft)]/70"}`}
           >
             {rotulo}
           </Link>

@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import FaixaTribos from "../FaixaTribos";
 import { Suspense, useActionState } from "react";
 import { useSearchParams } from "next/navigation";
 import { loginAction } from "@/lib/actions";
@@ -40,11 +42,13 @@ function LoginForm() {
 
       <form
         action={action}
-        className="relative bg-[var(--card)] rounded-lg shadow-2xl p-8 w-full max-w-sm space-y-5 border border-[var(--line)]"
+        className="relative bg-[var(--card)] rounded-lg shadow-2xl p-8 pt-9 w-full max-w-sm space-y-5 border border-[var(--line)] overflow-hidden"
       >
+        <FaixaTribos className="absolute inset-x-0 top-0 h-1.5" />
         <div className="text-center">
+          <Image src="/logo.png" alt="Acampamento São Padre Pio" width={112} height={112} priority className="mx-auto mb-3 h-28 w-28" />
           <h1 className="font-[var(--font-spectral)] text-3xl text-[var(--ink)]">Quadrante</h1>
-          <p className="text-xs uppercase tracking-[0.25em] text-[var(--brass)] mt-1">
+          <p className="text-xs uppercase tracking-[0.25em] text-[var(--sky)] mt-1">
             Movimento Campista
           </p>
         </div>
@@ -71,7 +75,7 @@ function LoginForm() {
         >
           {pending ? "Entrando..." : "Entrar"}
         </button>
-        <div className="flex items-center gap-3 text-xs text-[var(--brass)]">
+        <div className="flex items-center gap-3 text-xs text-[var(--sky)]">
           <div className="h-px flex-1 bg-[var(--line)]" />
           ou
           <div className="h-px flex-1 bg-[var(--line)]" />

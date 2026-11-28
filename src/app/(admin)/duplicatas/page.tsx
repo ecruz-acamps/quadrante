@@ -104,7 +104,7 @@ export default async function DuplicatasPage() {
       <div className="space-y-3">
         {candidatos.map(({ p1, p2, motivo }) => (
           <div key={`${p1.id}-${p2.id}`} className="card p-4">
-            <div className="text-xs uppercase tracking-wide text-[var(--brass)] mb-2">{motivo}</div>
+            <div className="text-xs uppercase tracking-wide text-[var(--sky)] mb-2">{motivo}</div>
             <div className="grid sm:grid-cols-2 gap-3">
               {[{ manter: p1, remover: p2 }, { manter: p2, remover: p1 }].map(({ manter, remover }) => (
                 <form key={manter.id} action={fundirPessoas} className="flex items-center justify-between gap-2 border border-[var(--line)] rounded px-3 py-2">

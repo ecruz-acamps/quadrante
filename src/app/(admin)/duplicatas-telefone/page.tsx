@@ -82,7 +82,7 @@ export default async function DuplicatasTelefonePage() {
         {lista.map((g) => (
           <div key={g.tel} className="card p-4">
             <div className="flex items-baseline justify-between mb-2">
-              <div className="text-xs uppercase tracking-wide text-[var(--brass)]">
+              <div className="text-xs uppercase tracking-wide text-[var(--sky)]">
                 {g.diferentes ? "nomes diferentes" : "grafia parecida"} · {g.tel}
               </div>
             </div>

@@ -161,7 +161,7 @@ export default function ReferenciaPanel({
                             onClick={() => adicionar(s.pessoaId, s.nome, s.setor)}
                             aria-label={`Adicionar ${s.nome} em ${s.setor}`}
                             title={`Adicionar em ${s.setor}`}
-                            className="shrink-0 w-6 h-6 rounded border border-[var(--brass)]/50 text-[var(--brass)] hover:bg-[var(--brass)]/10 leading-none"
+                            className="shrink-0 w-6 h-6 rounded border border-[var(--sky)]/50 text-[var(--sky)] hover:bg-[var(--sky)]/10 leading-none"
                           >
                             +
                           </button>

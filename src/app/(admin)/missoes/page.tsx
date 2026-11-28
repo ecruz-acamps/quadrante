@@ -31,7 +31,7 @@ export default async function MissoesPage() {
                 <input type="hidden" name="id" value={m.id} />
                 <button className="text-sm btn-primary px-3 py-1">Ativar</button>
               </form>
-              <a href={`/missoes/${m.id}`} className="text-sm font-medium text-[var(--ink)] transition-colors hover:text-[var(--brass)]">
+              <a href={`/missoes/${m.id}`} className="text-sm font-medium text-[var(--ink)] transition-colors hover:text-[var(--sky)]">
                 Editar
               </a>
               <ExcluirMissaoButton id={m.id} nome={m.nome} />

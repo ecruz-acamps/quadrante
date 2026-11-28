@@ -103,7 +103,7 @@ export default async function FichasPage() {
                     )}
                   </td>
                   <td className="px-4 py-2">{f.tribo?.nome || "—"}</td>
-                  <td className="px-4 py-2 text-xs text-[var(--brass)]">{alertas.join(", ") || "—"}</td>
+                  <td className="px-4 py-2 text-xs text-[var(--sky)]">{alertas.join(", ") || "—"}</td>
                   <td className="px-4 py-2 text-right">
                     <ArquivoFicha
                       fichaId={f.id}
@@ -191,7 +191,7 @@ export default async function FichasPage() {
                   </td>
                   <td className="px-4 py-2">↔</td>
                   <td className="px-4 py-2">
-                    <span className="text-[var(--brass)] font-medium">Líder:</span> {a.servo.pessoa.nome}
+                    <span className="text-[var(--sky)] font-medium">Líder:</span> {a.servo.pessoa.nome}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <form action={removerAlertaLider}>

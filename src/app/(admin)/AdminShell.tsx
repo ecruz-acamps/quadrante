@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import FaixaTribos from "@/app/FaixaTribos";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -66,11 +68,10 @@ export default function AdminShell({
 
   const sidebarConteudo = (
     <>
-      <div className="px-5 pb-4 pt-6">
+      <FaixaTribos />
+      <div className="px-5 pb-4 pt-5">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--brass)] text-[var(--ink)]">
-            <Icon name="cross" className="h-[18px] w-[18px]" />
-          </span>
+          <Image src="/logo.png" alt="Acampamento São Padre Pio" width={44} height={44} priority className="h-11 w-11 shrink-0 rounded-full" />
           <div className="leading-tight">
             <h1 className="font-[var(--font-spectral)] text-lg font-semibold tracking-wide">Quadrante</h1>
             <p className="text-[0.6rem] uppercase tracking-[0.2em] text-[var(--brass-bright)]">Movimento Campista</p>
@@ -155,9 +156,12 @@ export default function AdminShell({
     <div className="min-h-screen flex flex-col md:flex-row font-[var(--font-plex-sans)]">
       {/* topo mobile */}
       <div className="md:hidden flex items-center justify-between bg-[var(--ink)] text-[var(--paper)] px-4 py-3 sticky top-0 z-30">
-        <div>
+        <div className="flex items-center gap-2.5">
+          <Image src="/logo.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-full" />
+          <div>
           <h1 className="font-[var(--font-spectral)] text-lg tracking-wide leading-none">Quadrante</h1>
           {missaoNome && <p className="text-[0.65rem] text-[var(--paper)]/60 mt-0.5">{missaoNome}</p>}
+          </div>
         </div>
         <button
           onClick={() => setAberto(true)}

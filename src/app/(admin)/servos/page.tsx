@@ -138,13 +138,13 @@ export default async function ServosPage({
         <div className="flex flex-wrap items-center gap-2">
           {refMissao ? (
             <Link href={href(null)} className="qd-btn qd-btn-ghost">
-              <Icon name="compare" className="h-4 w-4 text-[var(--brass)]" />
+              <Icon name="compare" className="h-4 w-4 text-[var(--sky)]" />
               Fechar comparação
             </Link>
           ) : (
             sugerida && (
               <Link href={href(sugerida.id)} className="qd-btn qd-btn-ghost">
-                <Icon name="compare" className="h-4 w-4 text-[var(--brass)]" />
+                <Icon name="compare" className="h-4 w-4 text-[var(--sky)]" />
                 Comparar com outra edição
               </Link>
             )
@@ -152,7 +152,7 @@ export default async function ServosPage({
           {/* download de arquivo: <a> de propósito, <Link> tentaria navegar */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/servos/exportar" className="qd-btn qd-btn-ghost">
-            <Icon name="download" className="h-4 w-4 text-[var(--brass)]" />
+            <Icon name="download" className="h-4 w-4 text-[var(--sky)]" />
             Exportar Excel
           </a>
           <ChamarEvangelizacaoModal missaoDestinoId={missao.id} />
@@ -244,7 +244,7 @@ export default async function ServosPage({
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <Link
                           href={`/pessoas/${s.pessoaId}`}
-                          className="truncate text-sm font-medium text-[var(--ink)] transition-colors hover:text-[var(--brass)]"
+                          className="truncate text-sm font-medium text-[var(--ink)] transition-colors hover:text-[var(--sky)]"
                         >
                           <span className={avisoChamado(s.pessoa.nome) ? "!text-red-600 font-bold" : undefined}>{s.pessoa.nome}</span>
                         </Link>
@@ -254,7 +254,7 @@ export default async function ServosPage({
                             target="_blank"
                             rel="noopener noreferrer"
                             title="Abrir conversa no WhatsApp"
-                            className="whitespace-nowrap font-[var(--font-plex-mono)] text-[0.7rem] text-[var(--brass)] hover:underline"
+                            className="whitespace-nowrap font-[var(--font-plex-mono)] text-[0.7rem] text-[var(--sky)] hover:underline"
                           >
                             {s.pessoa.celular}
                           </a>
@@ -286,7 +286,7 @@ export default async function ServosPage({
                         href={`/servos/${s.id}`}
                         className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[#eef1f8]"
                       >
-                        <Icon name="pencil" className="h-3.5 w-3.5 text-[var(--brass)]" />
+                        <Icon name="pencil" className="h-3.5 w-3.5 text-[var(--sky)]" />
                         Editar
                       </Link>
                       <AceitouButton servoId={s.id} confirmado={s.confirmado} />
