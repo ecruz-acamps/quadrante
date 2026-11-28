@@ -115,7 +115,7 @@ export function QuadranteDndProvider({
         <div
           role="status"
           className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] rounded border px-4 py-2 text-sm shadow-lg bg-[var(--card)] ${
-            aviso.tipo === "ok" ? "border-[var(--brass)] text-[var(--ink)]" : "border-[var(--signal)] text-[var(--signal)]"
+            aviso.tipo === "ok" ? "border-[var(--sky)] text-[var(--ink)]" : "border-[var(--signal)] text-[var(--signal)]"
           }`}
         >
           {aviso.texto}

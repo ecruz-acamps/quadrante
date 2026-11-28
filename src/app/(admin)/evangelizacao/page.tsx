@@ -17,7 +17,7 @@ function Selo({ texto, perigo = true }: { texto: string; perigo?: boolean }) {
       className={`rounded-full px-2 py-0.5 text-xs border ${
         perigo
           ? "bg-[var(--signal-soft)] text-[var(--signal)] border-[var(--signal)]/30"
-          : "bg-[var(--brass)]/15 text-[var(--ink)] border-[var(--brass)]/30"
+          : "bg-[var(--sky)]/10 text-[var(--ink)] border-[var(--sky)]/30"
       }`}
     >
       {texto}
@@ -58,7 +58,7 @@ export default async function EvangelizacaoPage() {
       </p>
 
       {travada && (
-        <div className="card p-3 mb-4 text-sm text-[var(--ink)] border border-[var(--brass)]/40">
+        <div className="card p-3 mb-4 text-sm text-[var(--ink)] border border-[var(--sky)]/40">
           Distribuição fechada: nada pode ser alterado.{" "}
           <Link href="/evangelizacao/imprimir" className="underline">
             Imprimir as folhas das equipes

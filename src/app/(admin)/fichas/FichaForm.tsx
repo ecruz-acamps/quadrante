@@ -190,7 +190,7 @@ export default function FichaForm({ ficha }: { ficha?: Neocampista }) {
         </div>
       )}
       {!ficha && bloqueiaOk && (
-        <p className="col-span-2 md:col-span-3 rounded border border-[var(--brass)]/40 bg-[var(--brass)]/10 px-3 py-2 text-xs text-[var(--ink)]">
+        <p className="col-span-2 md:col-span-3 rounded border border-[var(--sky)]/40 bg-[var(--sky)]/10 px-3 py-2 text-xs text-[var(--ink)]">
           Pagamento por <strong>PIX</strong>: a ficha fica <strong>PENDENTE</strong> até o comprovante ser enviado. Salve a ficha e
           o envio do comprovante aparece na tela seguinte.
         </p>

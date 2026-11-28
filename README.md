@@ -86,6 +86,10 @@ Itens do menu lateral do painel administrativo:
 - Inscrição de servos: um candidato por (missão, CPF); reenviar o formulário com o mesmo CPF atualiza a resposta em vez de duplicar (candidato já aprovado continua aprovado). A página pública nunca devolve dados gravados e limita 10 envios por IP a cada 10 minutos. Excluir uma pergunta só a desativa, para preservar respostas antigas; o tipo não muda depois que há respostas.
 - Casais na triagem: dois candidatos da mesma missão são ligados se o celular (ou o nome) do cônjuge informado por um bate com o do outro; celular repetido em dois candidatos não liga ninguém.
 
+### Logo e cores
+
+A logo oficial é a do **Acampamento São Padre Pio** (`public/logo.png`; os ícones do app em `public/icons/` e o `src/app/favicon.ico` saem dela). As cores do sistema vêm da logo e ficam em `src/app/globals.css`: azul-marinho das letras (`--ink`, menu e títulos), azul da barraca (`--sky`, links e foco) e amarelo do anel (`--brass`, botões principais). As **cores das tribos** (`COR_TRIBO_HEX` em `src/lib/constants.ts`) são as oito cores do anel, que também aparecem numa faixa no topo do menu e do login.
+
 ## Roteiro (o que vem por aí)
 
 Nada desta lista está em produção. Cada item tem spec e/ou plano em `docs/superpowers/`. A **Inscrição de servos** já saiu da lista: está em produção desde 2026-10-24 (spec e plano em `docs/superpowers/`).

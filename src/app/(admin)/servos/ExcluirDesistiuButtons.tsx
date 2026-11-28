@@ -171,7 +171,7 @@ export default function ExcluirDesistiuButtons({ servoId }: { servoId: number })
                   setAbertoDesistiu(true);
                 }}
                 disabled={enviando}
-                className="px-3 py-1.5 text-sm rounded border border-[var(--brass)] text-[var(--brass)] hover:bg-[var(--brass)]/10"
+                className="px-3 py-1.5 text-sm rounded border border-[var(--sky)] text-[var(--sky)] hover:bg-[var(--sky)]/10"
               >
                 Desistiu
               </button>

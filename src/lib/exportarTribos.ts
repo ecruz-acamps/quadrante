@@ -20,6 +20,13 @@ function clarear(hex: string, quanto: number) {
   return c.map((v) => Math.round(v + (255 - v) * quanto).toString(16).padStart(2, "0")).join("");
 }
 
+// texto branco em cor escura e escuro em cor clara (a tribo amarela usa o amarelo da logo)
+export function corDoTexto(hex: string) {
+  const n = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? "FF1F2A37" : "FFFFFFFF";
+}
+
 // nome de folha do Excel: até 31 caracteres, sem : \ / ? * [ ] e sem repetir
 function nomeFolha(base: string, usados: Set<string>) {
   const limpo = base.replace(/[:\\/?*[\]]/g, " ").trim().slice(0, 31) || "TRIBO";
@@ -46,7 +53,7 @@ export function planilhaTribos(missaoNome: string, tribos: TriboParaExportar[]):
     ws.mergeCells(1, 1, 1, 3);
     const titulo = ws.getCell(1, 1);
     titulo.value = t.nome.toUpperCase();
-    titulo.font = { bold: true, size: 16, color: { argb: "FFFFFFFF" } };
+    titulo.font = { bold: true, size: 16, color: { argb: corDoTexto(hex) } };
     titulo.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(hex) } };
     titulo.alignment = { vertical: "middle", indent: 1 };
     ws.getRow(1).height = 28;
@@ -60,7 +67,7 @@ export function planilhaTribos(missaoNome: string, tribos: TriboParaExportar[]):
     const cab = ws.getRow(3);
     cab.values = ["Nº", "NOME", "TELEFONE"];
     cab.eachCell((c, col) => {
-      c.font = { bold: true, color: { argb: argb(hex) } };
+      c.font = { bold: true, color: { argb: corDoTexto(hex) === "FFFFFFFF" ? argb(hex) : corDoTexto(hex) } };
       c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(clarear(hex, 0.82)) } };
       c.border = { bottom: { style: "medium", color: { argb: argb(hex) } } };
       c.alignment = { horizontal: col === 1 ? "center" : "left", indent: col === 1 ? 0 : 1 };

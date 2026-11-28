@@ -54,7 +54,7 @@ export default async function CidadesEvangelizacaoPage({
         )}
       </div>
 
-      <div className="card p-4 mb-4 border border-[var(--brass)]/40">
+      <div className="card p-4 mb-4 border border-[var(--sky)]/40">
         <p className="text-sm text-[var(--ink)]">
           <strong>Vizinhança não conferida.</strong> A tabela inicial é um rascunho: confira cada cidade e ajuste as
           vizinhas antes de confiar na preferência por cidade próxima.

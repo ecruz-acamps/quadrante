@@ -52,7 +52,7 @@ export default function ComprovantePix({ fichaId, nome, url, situacao, aoMudar }
   }
 
   return (
-    <div id="comprovante" className="rounded border border-[var(--brass)]/40 bg-[var(--brass)]/10 p-3 space-y-2 scroll-mt-4">
+    <div id="comprovante" className="rounded border border-[var(--sky)]/40 bg-[var(--sky)]/10 p-3 space-y-2 scroll-mt-4">
       <p className="text-sm font-medium text-[var(--ink)]">Comprovante do PIX</p>
       <input
         ref={input}

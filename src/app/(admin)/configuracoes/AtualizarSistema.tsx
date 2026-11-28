@@ -136,7 +136,7 @@ export default function AtualizarSistema({ inicial, disponivel: dispInicial }: {
   return (
     <div className="card p-4 space-y-3">
       {temNova && !rodando && !trocando && (
-        <div className="rounded-lg border border-[var(--brass)]/50 bg-[var(--brass)]/10 p-3">
+        <div className="rounded-lg border border-[var(--sky)]/50 bg-[var(--sky)]/10 p-3">
           <p className="text-sm font-medium text-[var(--ink)]">
             Nova versão disponível: {disp.quantidade} {disp.quantidade === 1 ? "alteração" : "alterações"}
           </p>
@@ -177,7 +177,7 @@ export default function AtualizarSistema({ inicial, disponivel: dispInicial }: {
           {verificando ? "Verificando…" : "Verificar agora"}
         </button>
         {status.pronto && !rodando && !trocando && (
-          <button type="button" onClick={aplicar} className="rounded px-4 py-2 border border-[var(--brass)] text-[var(--ink)] font-medium">
+          <button type="button" onClick={aplicar} className="rounded px-4 py-2 border border-[var(--sky)] text-[var(--ink)] font-medium">
             Aplicar versão pronta
           </button>
         )}

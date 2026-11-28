@@ -57,7 +57,7 @@ export default async function MeuSetorPage() {
               {servos.map((s) => (
                 <tr key={s.id}>
                   <td className="px-4 py-2">
-                    <Link href={`/meu-setor/historico/${s.id}`} className="font-medium text-[var(--ink)] hover:text-[var(--brass)] hover:underline">
+                    <Link href={`/meu-setor/historico/${s.id}`} className="font-medium text-[var(--ink)] hover:text-[var(--sky)] hover:underline">
                       <span className={avisoChamado(s.pessoa.nome) ? "!text-red-600 font-bold" : undefined}>{s.pessoa.nome}</span>
                     </Link>
                   </td>
@@ -68,7 +68,7 @@ export default async function MeuSetorPage() {
                         href={linkWhatsapp(s.pessoa.celular, mensagensChamado({ nome: s.pessoa.nome, missaoNome: missao.nome, setor: s.setor })[0])!}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-medium text-[var(--brass)] hover:underline"
+                        className="font-medium text-[var(--sky)] hover:underline"
                         title="Abrir conversa no WhatsApp"
                       >
                         {s.pessoa.celular}

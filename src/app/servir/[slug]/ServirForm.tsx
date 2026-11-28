@@ -90,7 +90,7 @@ export default function ServirForm({
   if (estado && "ok" in estado) {
     return (
       <div className="card p-6 text-center space-y-2" role="status">
-        <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--brass)]">Resposta recebida</p>
+        <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--sky)]">Resposta recebida</p>
         <h2 className="font-[var(--font-spectral)] text-2xl text-[var(--ink)]">Obrigado por se disponibilizar!</h2>
         <p className="text-sm text-[var(--ink-soft)]/80">A coordenação entrará em contato. Responder não garante vaga na equipe.</p>
       </div>
@@ -115,7 +115,7 @@ export default function ServirForm({
         <SimNao nome="casado" obrigatorio onChange={setCasado} />
       </Campo>
       {casado === "Sim" && (
-        <div className="space-y-5 border-l-2 border-[var(--brass)] pl-4">
+        <div className="space-y-5 border-l-2 border-[var(--sky)] pl-4">
           <Campo rotulo="Nome do cônjuge *" erro={erros.conjugeNome}>
             <input name="conjugeNome" required maxLength={120} className="input mt-1" />
           </Campo>

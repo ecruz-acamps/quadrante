@@ -61,7 +61,7 @@ export default function ChamarButton({ nome, missaoNome, setor }: { nome: string
                   <button
                     type="button"
                     onClick={() => copiar(i)}
-                    className="mt-2 text-xs font-medium text-[var(--brass)] hover:underline"
+                    className="mt-2 text-xs font-medium text-[var(--sky)] hover:underline"
                   >
                     {copiada === i ? "Copiada!" : "Copiar"}
                   </button>

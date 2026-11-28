@@ -76,7 +76,7 @@ export default function OneDriveConfig({ configurado, conta, pasta, aviso }: Pro
               placeholder="Link de uma pasta do OneDrive ou do SharePoint"
               className="input flex-1"
             />
-            <button disabled={definindo} className="rounded px-4 py-2 border border-[var(--brass)] text-[var(--ink)] font-medium">
+            <button disabled={definindo} className="rounded px-4 py-2 border border-[var(--sky)] text-[var(--ink)] font-medium">
               {definindo ? "Conferindo…" : "Usar esta pasta"}
             </button>
           </form>

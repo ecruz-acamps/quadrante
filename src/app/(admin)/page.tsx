@@ -87,8 +87,8 @@ export default async function Home() {
       value: fichas,
       href: "/fichas",
       icon: IconClipboard,
-      color: "var(--brass)",
-      soft: "var(--amber-soft)",
+      color: "var(--sky)",
+      soft: "var(--sky-soft)",
     },
     {
       label: "Escalados no Cerco",
@@ -191,7 +191,7 @@ export default async function Home() {
       {/* quadros compactos: uma linha de título e etiquetas pequenas */}
       <div className="card mt-6 px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <IconClipboard className="w-4 h-4 text-[var(--brass)] shrink-0" />
+          <IconClipboard className="w-4 h-4 text-[var(--sky)] shrink-0" />
           <span className="text-sm font-medium text-[var(--ink)]">
             {nucleos.total.recebidas > 0 ? (
               <>

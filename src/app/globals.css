@@ -1,15 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  /* azul-royal do manto de Nossa Senhora — sidebar, superfícies escuras */
-  --ink: #1a3572;
-  --ink-soft: #1c2540;
+  /* cores da logo oficial (Acampamento São Padre Pio) */
+  /* azul-marinho das letras — sidebar, superfícies escuras */
+  --ink: #24405e;
+  --ink-soft: #1f2a37;
+  /* azul da barraca — acento em texto, links e foco sobre fundo claro */
+  --sky: #3f6d9e;
+  --sky-soft: #e4ebf4;
   /* branco/pérola do manto imaculado — fundo de página */
   --paper: #f5f6fa;
   --card: #ffffff;
-  /* ouro da coroa/ostensório — acento primário */
-  --brass: #bd8f2e;
-  --brass-bright: #dcb043;
+  /* amarelo do anel das tribos — acento primário (botões, destaque no menu) */
+  --brass: #e8c71d;
+  --brass-bright: #f4e031;
   /* vermelho das línguas de fogo do Espírito Santo — alerta/cheio e toques pontuais */
   --signal: #a4291f;
   --line: #e6e8ee;
@@ -32,6 +36,7 @@
   --color-card: var(--card);
   --color-brass: var(--brass);
   --color-brass-bright: var(--brass-bright);
+  --color-sky: var(--sky);
   --color-signal: var(--signal);
   --color-line: var(--line);
   --color-success: var(--success);
@@ -184,16 +189,16 @@ body {
   /* botões legados (usados em todo o sistema) */
   .btn-primary {
     background: var(--brass);
-    color: #1b2a52;
+    color: #1f2a37;
     border-radius: 0.625rem;
     font-size: 0.875rem;
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(189, 143, 46, 0.35);
+    box-shadow: 0 1px 2px rgba(232, 199, 29, 0.35);
     transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
   }
   .btn-primary:hover {
     background: var(--brass-bright);
-    box-shadow: 0 4px 12px -4px rgba(189, 143, 46, 0.55);
+    box-shadow: 0 4px 12px -4px rgba(232, 199, 29, 0.55);
   }
   .btn-primary:active {
     transform: translateY(1px);
@@ -216,7 +221,7 @@ body {
     transition: color 0.15s ease;
   }
   .btn-link:hover {
-    color: var(--brass);
+    color: var(--sky);
   }
 
   .input {
@@ -237,8 +242,8 @@ body {
   }
   .input:focus {
     outline: none;
-    border-color: var(--brass);
-    box-shadow: 0 0 0 3px rgba(189, 143, 46, 0.18);
+    border-color: var(--sky);
+    box-shadow: 0 0 0 3px rgba(63, 109, 158, 0.18);
   }
 }
 
@@ -284,13 +289,13 @@ body {
   }
   .qd-btn-cta {
     background: var(--brass);
-    color: #1b2a52;
+    color: #1f2a37;
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(189, 143, 46, 0.35);
+    box-shadow: 0 1px 2px rgba(232, 199, 29, 0.35);
   }
   .qd-btn-cta:hover {
     background: var(--brass-bright);
-    box-shadow: 0 4px 12px -4px rgba(189, 143, 46, 0.55);
+    box-shadow: 0 4px 12px -4px rgba(232, 199, 29, 0.55);
   }
   .qd-btn-soft {
     background: #f3f5fb;
@@ -319,8 +324,8 @@ body {
   }
   .qd-field:focus {
     outline: none;
-    border-color: var(--brass);
-    box-shadow: 0 0 0 3px rgba(189, 143, 46, 0.18);
+    border-color: var(--sky);
+    box-shadow: 0 0 0 3px rgba(63, 109, 158, 0.18);
   }
 
   /* selects compactos / chips */
@@ -345,14 +350,14 @@ body {
   }
   .qd-select:focus {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(189, 143, 46, 0.2);
+    box-shadow: 0 0 0 3px rgba(63, 109, 158, 0.2);
   }
   .qd-select:disabled {
     opacity: 0.55;
   }
 
   /* chips de função / pagamento */
-  .qd-tone-coord { background: #e8edf9; color: #1a3572; }
+  .qd-tone-coord { background: #e8edf9; color: #24405e; }
   .qd-tone-aux { background: #e6f1f8; color: #1f5b84; }
   .qd-tone-apoio { background: #f3eee2; color: #7a5b17; }
   .qd-tone-integ { background: #f1f2f6; color: #4a5168; }

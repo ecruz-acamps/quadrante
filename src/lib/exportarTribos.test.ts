@@ -32,7 +32,7 @@ test("uma folha por tribo com campistas, na cor da tribo; lista em ordem alfabé
     [31, "Bruno Alves", "(48) 98845-1022"],
     [27, "Felipe Rocha", ""],
   ]);
-  assert.equal(azul.properties.tabColor?.argb, "FF2255A4");
+  assert.equal(azul.properties.tabColor?.argb, "FF034CAB");
   assert.equal(azul.pageSetup.fitToPage, true);
   assert.equal(wb.getWorksheet("VERDE")!.getCell("C4").value, "(48) 3222-1100");
 });
@@ -42,4 +42,11 @@ test("sem campistas em nenhuma tribo: uma folha com aviso; nome do arquivo sem a
   assert.equal(wb.worksheets.length, 1);
   assert.match(String(wb.worksheets[0].getCell("A1").value), /nenhuma tribo/);
   assert.equal(nomeArquivoTribos("23º Acampamento Sênior"), "tribos-23-acampamento-senior.xlsx");
+});
+
+test("título da tribo amarela usa texto escuro; as demais, branco", async () => {
+  const { corDoTexto } = await import("./exportarTribos");
+  const { COR_TRIBO_HEX } = await import("./constants");
+  assert.equal(corDoTexto(COR_TRIBO_HEX["TRIBO AMARELA"]), "FF1F2A37");
+  for (const t of ["TRIBO AZUL", "TRIBO VERMELHA", "TRIBO PRETA", "TRIBO MARROM", "TRIBO ROXA"]) assert.equal(corDoTexto(COR_TRIBO_HEX[t]), "FFFFFFFF", t);
 });
