@@ -9,6 +9,7 @@ import AtualizarSistema from "./AtualizarSistema";
 import OneDriveConfig from "./OneDriveConfig";
 import EntraConfig from "./EntraConfig";
 import DiscordConfig from "./DiscordConfig";
+import PrefichasConfig from "./PrefichasConfig";
 import { webhookMascarado } from "@/lib/alertaDiscord";
 import { CANAIS, canal, destinoDoCanal } from "@/lib/canaisDiscord";
 import { urlsSugeridas } from "@/lib/entraConfig";
@@ -58,6 +59,9 @@ export default async function ConfiguracoesPage({
         </a>
         <a href="#exportacao" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Exportação
+        </a>
+        <a href="#prefichas" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
+          Pré-fichas
         </a>
         <a href="#discord" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Alertas (Discord)
@@ -143,6 +147,11 @@ export default async function ConfiguracoesPage({
       <section id="exportacao" className="scroll-mt-4 mt-10">
         <h2 className="font-medium text-[var(--ink)] mb-3">Exportação (Excel)</h2>
         <ExportacaoOculta ocultas={ocultas} candidatas={candidatas} />
+      </section>
+
+      <section id="prefichas" className="scroll-mt-4 mt-10">
+        <h2 className="font-medium text-[var(--ink)] mb-3">Pré-fichas (fila de espera)</h2>
+        <PrefichasConfig url={process.env.PREFICHAS_URL ?? ""} temChave={Boolean(process.env.PREFICHAS_CHAVE)} />
       </section>
 
       <section id="discord" className="scroll-mt-4 mt-10">

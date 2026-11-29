@@ -9,6 +9,8 @@ import MoverCampista, { type OpcaoTribo } from "./MoverCampista";
 import SortearTribosButton from "./SortearTribosButton";
 import SincronizarOneDrive from "./SincronizarOneDrive";
 import LiberarEvangelizacao from "./LiberarEvangelizacao";
+import { prefichasConfigurada } from "@/lib/prefichas";
+import { lerRelatorio } from "@/lib/prefichasDados";
 
 async function garantirTribos(missaoId: number) {
   const existentes = await db.tribo.findMany({ where: { missaoId } });
@@ -97,6 +99,15 @@ export default async function TribosPage() {
         missaoId={missao.id}
         liberadaEm={missao.fichasEvangelizacaoLiberadasEm?.toISOString() ?? null}
         liberadaPor={missao.fichasEvangelizacaoLiberadasPor}
+        prefichas={
+          prefichasConfigurada()
+            ? {
+                enviadoEm: missao.prefichasEnviadoEm?.toISOString() ?? null,
+                relatorio: lerRelatorio(missao.prefichasRelatorio),
+                erro: missao.prefichasErro,
+              }
+            : null
+        }
       />
 
       <div className="card p-4 mb-6">
