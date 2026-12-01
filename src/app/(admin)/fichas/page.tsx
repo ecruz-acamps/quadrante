@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { adicionarAlerta, removerAlerta, removerAlertaLider } from "@/lib/actions";
 import { ehSetorLideres } from "@/lib/setorLideres";
 import ExcluirFichaButton from "./ExcluirFichaButton";
+import DesistiuFichaButton from "./DesistiuFichaButton";
 import VerEditarFichaButton from "./VerEditarFichaButton";
 import ArquivoFicha from "./ArquivoFicha";
 import { lerPartes } from "@/lib/fichaArquivos";
@@ -36,6 +37,7 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
       orderBy: { pessoa: { nome: "asc" } },
     })
   ).filter((s) => ehSetorLideres(s.setor));
+  const desistencias = await db.desistenciaNeocampista.findMany({ where: { missaoId: missao.id }, orderBy: { desistiuEm: "desc" } });
   // a busca filtra só a lista; os campos de alerta continuam com todas as fichas
   const lista = filtrarFichas(fichas, termo);
 
@@ -140,6 +142,7 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
                   </td>
                   <td className="px-4 py-2 text-right space-x-2">
                     <VerEditarFichaButton ficha={f} />
+                    <DesistiuFichaButton id={f.id} numero={f.numero} nome={f.nome} nucleo={f.nucleo} />
                     <ExcluirFichaButton id={f.id} numero={f.numero} nome={f.nome} arquivos={f.arquivos.length} />
                   </td>
                 </tr>
@@ -234,6 +237,46 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
           </tbody>
         </table>
         </div>
+      </div>
+
+      <div className="card overflow-hidden mt-8" id="desistencias">
+        <div className="qd-card-head">Desistências ({desistencias.length})</div>
+        {desistencias.length === 0 ? (
+          <p className="p-4 text-sm text-[var(--ink-soft)]/60">
+            Nenhuma desistência. Use o botão <strong>Desistiu</strong> na lista: a ficha é apagada e o motivo fica aqui.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="qd-thead">
+                <tr>
+                  <th className="text-left px-4 py-2">Nº</th>
+                  <th className="text-left px-4 py-2">Núcleo</th>
+                  <th className="text-left px-4 py-2">Nome</th>
+                  <th className="text-left px-4 py-2">Motivo</th>
+                  <th className="text-left px-4 py-2">Quando</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {desistencias.map((d) => (
+                  <tr key={d.id}>
+                    <td className="px-4 py-2">{d.numero}</td>
+                    <td className="px-4 py-2">{d.nucleo}</td>
+                    <td className="px-4 py-2">
+                      {d.nome}
+                      {d.tribo && <span className="block text-xs text-[var(--ink-soft)]/60">estava na {d.tribo}</span>}
+                    </td>
+                    <td className="px-4 py-2 max-w-md">{d.motivo}</td>
+                    <td className="px-4 py-2 whitespace-nowrap text-xs text-[var(--ink-soft)]/80">
+                      {d.desistiuEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+                      <span className="block">{d.desistiuPor}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
