@@ -9,9 +9,11 @@ import ArquivoFicha from "./ArquivoFicha";
 import { lerPartes } from "@/lib/fichaArquivos";
 import { telefone } from "@/lib/format";
 import { linkWhatsapp } from "@/lib/chamado";
+import { filtrarFichas } from "@/lib/buscaFichas";
 
-export default async function FichasPage() {
+export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await requireUser();
+  const termo = String((await searchParams).q ?? "").slice(0, 100);
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
 
@@ -34,6 +36,8 @@ export default async function FichasPage() {
       orderBy: { pessoa: { nome: "asc" } },
     })
   ).filter((s) => ehSetorLideres(s.setor));
+  // a busca filtra só a lista; os campos de alerta continuam com todas as fichas
+  const lista = filtrarFichas(fichas, termo);
 
   return (
     <div>
@@ -48,6 +52,28 @@ export default async function FichasPage() {
           </Link>
         </span>
       </div>
+
+      <form className="flex flex-wrap items-center gap-3 mb-4" role="search">
+        <input
+          name="q"
+          type="search"
+          defaultValue={termo}
+          placeholder="Buscar por nome, nº da ficha, CPF, telefone, núcleo ou tribo"
+          aria-label="Buscar neocampista"
+          className="input text-sm w-full sm:w-96"
+        />
+        <button className="btn-primary px-4 py-2 text-sm">Buscar</button>
+        {termo && (
+          <>
+            <Link href="/fichas" className="btn-link text-sm">
+              Limpar
+            </Link>
+            <span className="text-sm text-[var(--ink-soft)]/70">
+              {lista.length} de {fichas.length} {fichas.length === 1 ? "ficha" : "fichas"}
+            </span>
+          </>
+        )}
+      </form>
 
       <div className="card overflow-hidden mb-8">
         <div className="overflow-x-auto">
@@ -66,7 +92,7 @@ export default async function FichasPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
-            {fichas.map((f) => {
+            {lista.map((f) => {
               const alertas = [
                 ...f.alertas.map((a) => a.alvo.nome),
                 ...f.alvos.map((a) => a.origem.nome),
@@ -123,6 +149,9 @@ export default async function FichasPage() {
         </table>
         </div>
         {fichas.length === 0 && <p className="p-4 text-[var(--ink-soft)]/60">Nenhuma ficha cadastrada.</p>}
+        {fichas.length > 0 && lista.length === 0 && (
+          <p className="p-4 text-[var(--ink-soft)]/60">Nenhuma ficha encontrada para “{termo}”.</p>
+        )}
       </div>
 
       <h2 className="font-bold mb-3">Adicionar alerta de parentesco/amizade</h2>
