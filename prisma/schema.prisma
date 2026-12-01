@@ -51,6 +51,7 @@ model Missao {
   servirPublicado Boolean @default(false) // página pública /servir/[cercoSlug] aceita candidaturas
   servirDatas     String? // ex.: "26 a 30 de dezembro" (aparece na pergunta de disponibilidade)
   candidatos      Candidato[]
+  desistenciasNeocampistas DesistenciaNeocampista[]
   // integração com o sistema de pré-fichas (ver src/lib/prefichas.ts)
   prefichasAcampamento    String?   // nome do acampamento lá (ex.: "23º Sênior"), depois de sincronizar
   prefichasSincronizadaEm DateTime?
@@ -402,4 +403,24 @@ model NucleoFichas {
   missao Missao @relation(fields: [missaoId], references: [id])
 
   @@unique([missaoId, nucleo])
+}
+
+// Neocampista que desistiu (Fichas › Desistiu): a ficha é apagada, para o núcleo mandar outra pessoa no lugar (o número
+// fica livre); aqui fica o registro, com o motivo, para o relatório aos núcleos.
+model DesistenciaNeocampista {
+  id          Int      @id @default(autoincrement())
+  missaoId    Int
+  numero      Int // número da ficha que ficou livre
+  nucleo      String
+  nome        String
+  cpf         String?
+  celular     String?
+  tribo       String?
+  motivo      String
+  desistiuEm  DateTime @default(now())
+  desistiuPor String
+
+  missao Missao @relation(fields: [missaoId], references: [id], onDelete: Cascade)
+
+  @@index([missaoId])
 }

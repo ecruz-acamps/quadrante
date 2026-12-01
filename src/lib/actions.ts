@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -162,6 +163,7 @@ export async function excluirMissao(formData: FormData) {
     db.servo.deleteMany({ where: { missaoId: id } }),
     db.liberacaoConflitoServo.deleteMany({ where: { missaoId: id } }),
     db.nucleoFichas.deleteMany({ where: { missaoId: id } }),
+    db.desistenciaNeocampista.deleteMany({ where: { missaoId: id } }),
     db.missao.delete({ where: { id } }),
   ]);
 
@@ -1029,10 +1031,19 @@ export async function excluirFicha(formData: FormData) {
   const usuario = await requireUser();
   const id = Number(formData.get("id"));
   await exigirRegistros(usuario, ["ficha", id]);
+  await apagarFicha(id);
+  revalidatePath("/fichas");
+}
+
+// Apaga a ficha (alertas juntos) e manda os arquivos dela para a lixeira do OneDrive. "antes" roda na mesma transação.
+async function apagarFicha(id: number, antes?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
   const arquivos = await db.fichaArquivo.findMany({ where: { neocampistaId: id } });
   const ficha = await db.neocampista.findUnique({ where: { id }, select: { comprovanteDriveId: true, comprovanteItemId: true } });
-  await db.fichaAlerta.deleteMany({ where: { OR: [{ origemId: id }, { alvoId: id }] } });
-  await db.neocampista.delete({ where: { id } });
+  await db.$transaction(async (tx) => {
+    if (antes) await antes(tx);
+    await tx.fichaAlerta.deleteMany({ where: { OR: [{ origemId: id }, { alvoId: id }] } });
+    await tx.neocampista.delete({ where: { id } });
+  });
   // os arquivos da ficha preenchida e as cópias da tribo vão para a lixeira do OneDrive (dá para recuperar lá)
   if (arquivos.length || ficha?.comprovanteItemId) {
     after(async () => {
@@ -1044,7 +1055,44 @@ export async function excluirFicha(formData: FormData) {
       }
     });
   }
+}
+
+// ---------- desistência do neocampista (Fichas › Desistiu) ----------
+// A ficha é apagada (o número fica livre para quem o núcleo mandar no lugar) e a desistência fica registrada,
+// com o motivo, para o relatório aos núcleos.
+export async function marcarFichaDesistiu(fichaId: number, motivoBruto: string): Promise<{ erro?: string }> {
+  const usuario = await requireUser();
+  if (!Number.isSafeInteger(fichaId) || fichaId <= 0) return { erro: "Ficha inválida." };
+  if (!(await acessoRegistros(usuario, ["ficha", fichaId]))) return { erro: "Sem acesso a esta ficha." };
+  const motivo = String(motivoBruto ?? "").trim().replace(/\s+/g, " ");
+  if (motivo.length < 3) return { erro: "Escreva o motivo da desistência." };
+  if (motivo.length > 500) return { erro: "O motivo pode ter no máximo 500 caracteres." };
+  const f = await db.neocampista.findUnique({
+    where: { id: fichaId },
+    select: { missaoId: true, numero: true, nucleo: true, nome: true, cpf: true, celular: true, tribo: { select: { nome: true } } },
+  });
+  if (!f) return { erro: "Ficha não encontrada (talvez já tenha sido apagada)." };
+  await apagarFicha(fichaId, (tx) =>
+    tx.desistenciaNeocampista.create({
+      data: {
+        missaoId: f.missaoId,
+        numero: f.numero,
+        nucleo: f.nucleo,
+        nome: f.nome,
+        cpf: f.cpf,
+        celular: f.celular,
+        tribo: f.tribo?.nome ?? null,
+        motivo,
+        desistiuPor: usuario.nome,
+      },
+    }),
+  );
   revalidatePath("/fichas");
+  revalidatePath("/fichas/nucleos");
+  revalidatePath("/tribos");
+  revalidatePath("/evangelizacao");
+  revalidatePath("/");
+  return {};
 }
 
 export async function adicionarAlerta(formData: FormData) {
