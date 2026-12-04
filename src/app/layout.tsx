@@ -26,6 +26,9 @@ export const metadata: Metadata = {
   title: "Quadrante — Movimento Campista",
   description: "Sistema de gestão de acampamentos",
   manifest: "/manifest.webmanifest",
+  // o Safari do iPhone transforma datas e números em links por conta própria; isso muda o texto da página e quebra a
+  // hidratação do React (erro #418), por exemplo nas datas da missão no formulário público de inscrição
+  formatDetection: { telephone: false, date: false, address: false, email: false },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

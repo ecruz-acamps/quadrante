@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
+import { apagarFormularioGuardado, guardarFormulario, lerFormularioGuardado, preencherFormulario } from "@/lib/formularioGuardado";
 import { enviarCandidatura } from "@/lib/actionsServir";
 import { OUTRA, type PerguntaForm } from "@/lib/servirRespostas";
 
@@ -78,13 +80,41 @@ export default function ServirForm({
   const [estado, setEstado] = useState<Resultado>(null);
   const [casado, setCasado] = useState("");
   const [pending, startTransition] = useTransition();
+  const [desatualizada, setDesatualizada] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const restaurar = useRef<[string, string][] | null>(null);
+  const chave = `quadrante:servir:${missaoId}`;
   const erros: Record<string, string> = (estado && "erros" in estado && estado.erros) || {};
+
+  // voltou de um recarregamento por atualização do sistema: devolve as respostas guardadas
+  useEffect(() => {
+    const guardado = lerFormularioGuardado(chave);
+    if (!guardado || !formRef.current) return;
+    apagarFormularioGuardado(chave);
+    restaurar.current = guardado;
+    preencherFormulario(formRef.current, guardado);
+    const c = guardado.find(([k]) => k === "casado")?.[1];
+    if (c) setCasado(c); // os campos do cônjuge aparecem e são preenchidos no efeito abaixo
+  }, [chave]);
+  useEffect(() => {
+    if (restaurar.current && formRef.current) preencherFormulario(formRef.current, restaurar.current);
+  }, [casado]);
 
   // envio por onSubmit (e não por action=) para o React não limpar os campos quando há erro de validação
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const dados = new FormData(e.currentTarget);
-    startTransition(async () => setEstado(await enviarCandidatura(null, dados)));
+    const form = e.currentTarget;
+    const dados = new FormData(form);
+    startTransition(async () => {
+      try {
+        setEstado(await enviarCandidatura(null, dados));
+      } catch (err) {
+        // o sistema foi atualizado enquanto a pessoa preenchia: guarda as respostas e pede para recarregar
+        if (!unstable_isUnrecognizedActionError(err)) throw err;
+        guardarFormulario(chave, form);
+        setDesatualizada(true);
+      }
+    });
   }
 
   if (estado && "ok" in estado) {
@@ -98,7 +128,7 @@ export default function ServirForm({
   }
 
   return (
-    <form onSubmit={enviar} className="card p-6 space-y-5">
+    <form ref={formRef} onSubmit={enviar} className="card p-6 space-y-5">
       <input type="hidden" name="missaoId" value={missaoId} />
 
       <Campo rotulo="Nome completo *" erro={erros.nome}>
@@ -153,6 +183,18 @@ export default function ServirForm({
         <p role="alert" className="text-[var(--signal)] text-sm">
           {estado.error}
         </p>
+      )}
+
+      {desatualizada && (
+        <div role="alert" className="rounded border border-[var(--sky)]/40 bg-[var(--sky-soft)] p-3 text-sm text-[var(--ink)] space-y-2">
+          <p>
+            Esta página foi atualizada enquanto você preenchia. Toque em <strong>Recarregar</strong>: suas respostas voltam
+            preenchidas e é só enviar de novo.
+          </p>
+          <button type="button" onClick={() => window.location.reload()} className="btn-primary px-4 py-1.5">
+            Recarregar
+          </button>
+        </div>
       )}
 
       <button disabled={pending} className="btn-primary w-full py-2.5">

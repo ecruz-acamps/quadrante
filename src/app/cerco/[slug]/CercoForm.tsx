@@ -2,6 +2,18 @@
 
 import { useActionState, useRef, useState } from "react";
 import { inscreverCerco, sugerirNomesCerco } from "@/lib/actions";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
+
+// sistema atualizado enquanto a página estava aberta: a ação antiga não existe mais (os campos aqui são poucos e continuam na tela)
+const AVISO_ATUALIZADA = "Esta página foi atualizada enquanto estava aberta. Recarregue a página (puxe para baixo ou aperte F5) e escolha o horário de novo.";
+async function inscreverComAviso(prev: Awaited<ReturnType<typeof inscreverCerco>> | null, dados: FormData): Promise<Awaited<ReturnType<typeof inscreverCerco>> | null> {
+  try {
+    return await inscreverCerco(prev, dados);
+  } catch (err) {
+    if (unstable_isUnrecognizedActionError(err)) return { error: AVISO_ATUALIZADA };
+    throw err;
+  }
+}
 import { HORARIOS_CERCO } from "@/lib/constants";
 import { textoComprovante, linkWhatsApp, formatarRegistro, type DadosComprovante } from "@/lib/cercoComprovante";
 
@@ -73,7 +85,7 @@ export default function CercoForm({
   maxPorHorario: number;
   ocupados: Record<string, number>;
 }) {
-  const [state, action, pending] = useActionState(inscreverCerco, null);
+  const [state, action, pending] = useActionState(inscreverComAviso, null);
   const [horario, setHorario] = useState("");
   const [nome, setNome] = useState("");
   const [sugestoes, setSugestoes] = useState<string[]>([]);
@@ -86,7 +98,7 @@ export default function CercoForm({
     setNome(valor);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
-      const resultado = await sugerirNomesCerco(missaoId, valor);
+      const resultado = await sugerirNomesCerco(missaoId, valor).catch(() => [] as string[]); // sugestão é só ajuda
       setSugestoes(resultado);
       setMostrarSugestoes(resultado.length > 0);
     }, 300);
