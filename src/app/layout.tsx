@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Spectral, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import RegisterSW from "./RegisterSW";
+import AvisoNovaVersao from "./AvisoNovaVersao";
+import { buildNoAr } from "@/lib/versaoBuild";
 
 const spectral = Spectral({
   subsets: ["latin"],
@@ -59,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       >
         {children}
         <RegisterSW />
+        {buildNoAr() && <AvisoNovaVersao versao={buildNoAr()!} />}
       </body>
     </html>
   );

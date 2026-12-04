@@ -204,7 +204,11 @@ export function zerarControleDiscord() {
 }
 
 // Manda o alerta sem atrasar nem derrubar quem chamou: nunca lança erro.
+// página aberta antes de uma atualização chamando uma ação que não existe mais: esperado e já tratado na tela
+export const ehErroDeVersaoAntiga = (titulo: string) => /^UnrecognizedActionError\b|Server Action ".*" was not found on the server/.test(titulo);
+
 export function avisarDiscord(r: ResumoErro, origem: OrigemErro): void {
+  if (ehErroDeVersaoAntiga(r.titulo)) return;
   const url = webhookDoCanal("erros");
   if (!url) return;
   const { enviar, repeticoes } = decidirEnvio(`${origem}|${r.titulo}`);
