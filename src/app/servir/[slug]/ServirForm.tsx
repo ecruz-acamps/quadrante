@@ -126,7 +126,8 @@ export default function ServirForm({
         <p className="text-sm text-[var(--ink-soft)]/80">A coordenação entrará em contato. Responder não garante vaga na equipe.</p>
         {casado === "Sim" && (
           <p className="mt-3 rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] p-3 text-sm font-medium text-[var(--ink)]">
-            Atenção: a ficha é individual. Seu cônjuge também precisa preencher agora a ficha dele(a): uma ficha não vale para os dois.
+            <strong>Atenção: é necessário o cadastro dos dois.</strong> Esta ficha vale só para você. Agora seu cônjuge precisa
+            preencher a ficha dele(a), com o próprio nome e CPF.
           </p>
         )}
       </div>
@@ -161,6 +162,9 @@ export default function ServirForm({
           <Campo rotulo="O cônjuge é campista? *" erro={erros.conjugeCampista}>
             <SimNao nome="conjugeCampista" obrigatorio />
           </Campo>
+          <p className="text-xs font-medium text-[var(--amber)]">
+            Os dois precisam se cadastrar: depois de enviar esta ficha, seu cônjuge preenche a dele(a).
+          </p>
         </div>
       )}
 
@@ -196,7 +200,8 @@ export default function ServirForm({
 
       {casado === "Sim" && (
         <p role="note" className="rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] p-3 text-sm font-medium text-[var(--ink)]">
-          Atenção: a ficha é individual. Seu cônjuge também precisa preencher a ficha dele(a): uma ficha não vale para os dois.
+          <strong>Atenção: é necessário o cadastro dos dois.</strong> Esta ficha vale só para você. Seu cônjuge também precisa
+          preencher a ficha dele(a), com o próprio nome e CPF.
         </p>
       )}
 
