@@ -174,3 +174,14 @@ test("pessoasParecidas com missaoId informa o setor de quem já é servo naquela
   assert.equal(r.find((x) => x.id === p.id)?.setorNaMissao, "CAPELA");
   assert.equal(r.find((x) => x.id === outra.id)?.setorNaMissao, null);
 });
+
+test("aprovarCandidato: quem respondeu Não em \"Você fez algum acampamento?\" não vira servo", async () => {
+  const mi = await novaMissao();
+  const respostas = [{ perguntaId: 1, titulo: "Você fez algum acampamento?", tipo: "SIM_NAO" as const, valor: "Não" }];
+  // a inscrição é aceita até o fim
+  assert.deepEqual(await m.registrarCandidato(db, { missaoId: mi.id, fixos: fixos({ cpf: "11144477735" }), respostas }), { novo: true });
+  const c = await db.candidato.findFirstOrThrow({ where: { missaoId: mi.id } });
+  const r = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: null, codigoLiberacao: null });
+  assert.deepEqual(r, { ok: false, erro: "Não fez acampamento: não pode servir." });
+  assert.equal(await db.servo.count({ where: { missaoId: mi.id } }), 0);
+});

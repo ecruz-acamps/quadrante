@@ -4,20 +4,12 @@ import { db } from "@/lib/db";
 import { ordenarSetores } from "@/lib/constants";
 import { ligarConjuges } from "@/lib/servirConjuge";
 import { listarPerguntasAtivas } from "@/lib/servirPerguntasDb";
-import type { RespostaSalva } from "@/lib/servirRespostas";
+import { lerRespostas, naoFezAcampamento, type RespostaSalva } from "@/lib/servirRespostas";
 import LinhaCandidato from "./LinhaCandidato";
 import ServirConfig from "../configuracoes/ServirConfig";
 
 type Busca = Record<string, string | undefined>;
 
-function lerRespostas(json: string): RespostaSalva[] {
-  try {
-    const v: unknown = JSON.parse(json);
-    return Array.isArray(v) ? (v as RespostaSalva[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 const valoresDe = (r?: RespostaSalva) => (r ? (Array.isArray(r.valor) ? r.valor : [r.valor]) : []);
 
@@ -74,6 +66,12 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
       <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
         {missao.nome} · {missao.servirPublicado ? "recebendo candidaturas" : "candidaturas fechadas"} ·{" "}
         {todos.filter((c) => !c.disponivel).length} indisponíveis
+        {itens.some(({ respostas }) => naoFezAcampamento(respostas)) && (
+          <span className="text-[var(--signal)] font-medium">
+            {" "}
+            · {itens.filter(({ respostas }) => naoFezAcampamento(respostas)).length} não fizeram acampamento (não podem servir)
+          </span>
+        )}
       </p>
 
       {usuario.role === "SUPER" && (

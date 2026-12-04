@@ -1,3 +1,4 @@
+import { AVISO_NAO_FEZ_ACAMPAMENTO, lerRespostas, naoFezAcampamento } from "./servirRespostas";
 import type { PrismaClient } from "@prisma/client";
 import { cpfReal, soDigitos } from "./cpf";
 import { checarConflitoServo } from "./conflitoServo";
@@ -115,6 +116,7 @@ export async function aprovarCandidato(
   if (!c) return { ok: false, erro: "Candidato não encontrado." };
   if (c.status === "APROVADO") return { ok: false, erro: "Já foi aprovado." };
   if (!c.disponivel) return { ok: false, erro: "Candidato indisponível." };
+  if (naoFezAcampamento(lerRespostas(c.respostas))) return { ok: false, erro: `${AVISO_NAO_FEZ_ACAMPAMENTO}.` };
   const setor = o.setor.trim();
   if (!setor) return { ok: false, erro: "Escolha o setor." };
 

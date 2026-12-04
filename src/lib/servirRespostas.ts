@@ -133,3 +133,22 @@ export function validarFixos(
     dados: { nome, cpf: soDigitos(e.cpf), celular, casado: casado!, conjugeNome, conjugeCelular, disponivel: disponivel! },
   };
 }
+
+export function lerRespostas(json: string): RespostaSalva[] {
+  try {
+    const v: unknown = JSON.parse(json);
+    return Array.isArray(v) ? (v as RespostaSalva[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+// "Você fez algum acampamento?" = Não: a pessoa pode enviar a inscrição até o fim, mas não pode servir.
+// Procura pelo texto da pergunta (gravado junto com a resposta), sem diferenciar acentos e maiúsculas.
+export const AVISO_NAO_FEZ_ACAMPAMENTO = "Não fez acampamento: não pode servir";
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const ehPerguntaFezAcampamento = (r: Pick<RespostaSalva, "titulo" | "tipo">) =>
+  r.tipo === "SIM_NAO" && semAcento(r.titulo).includes("fez algum acampamento");
+export function naoFezAcampamento(respostas: RespostaSalva[]): boolean {
+  return respostas.some((r) => ehPerguntaFezAcampamento(r) && r.valor === "Não");
+}

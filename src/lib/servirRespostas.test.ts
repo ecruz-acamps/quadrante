@@ -113,3 +113,15 @@ test("casado e disponivel só aceitam Sim ou Não", () => {
   assert.equal(validarFixos({ ...fixos, disponivel: "" }).ok, false);
   assert.equal(validarFixos({ ...fixos, casado: "talvez" }).ok, false);
 });
+
+test("\"Você fez algum acampamento?\" = Não impede servir; Sim, sem resposta ou outra pergunta não", async () => {
+  const { naoFezAcampamento, lerRespostas } = await import("./servirRespostas");
+  const r = (titulo: string, valor: string, tipo = "SIM_NAO") => ({ perguntaId: 1, titulo, tipo: tipo as "SIM_NAO", valor });
+  assert.equal(naoFezAcampamento([r("Você fez algum acampamento?", "Não")]), true);
+  assert.equal(naoFezAcampamento([r("VOCE FEZ ALGUM ACAMPAMENTO", "Não")]), true);
+  assert.equal(naoFezAcampamento([r("Você fez algum acampamento?", "Sim")]), false);
+  assert.equal(naoFezAcampamento([r("Participa de alguma pastoral?", "Não")]), false);
+  assert.equal(naoFezAcampamento([]), false);
+  assert.deepEqual(lerRespostas("lixo"), []);
+  assert.equal(naoFezAcampamento(lerRespostas(JSON.stringify([r("Você fez algum acampamento?", "Não")]))), true);
+});
