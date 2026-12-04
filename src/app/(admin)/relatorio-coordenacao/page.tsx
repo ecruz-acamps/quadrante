@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ordenarSetores, TIPOS_MISSAO } from "@/lib/constants";
 import { FUNCOES_COORDENACAO, rotuloFuncao, SETOR_COORDENACAO_MISSAO, type LinhaRelatorio } from "@/lib/relatorioCoordenacao";
@@ -59,10 +58,9 @@ function Tabela({ titulo, linhas, comSetor }: { titulo: string; linhas: LinhaRel
   );
 }
 
-// Quem já foi coordenador, auxiliar ou apoio da missão e dos setores, em todas as missões (SUPER e ADMIN)
+// Quem já foi coordenador, auxiliar ou apoio da missão e dos setores, em todas as missões (só SUPER)
 export default async function RelatorioCoordenacaoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const usuario = await requireUser();
-  if (usuario.role !== "SUPER" && usuario.role !== "ADMIN") redirect("/");
+  await requireRole("SUPER");
   const sp = await searchParams;
   const f = filtrosDe(sp);
   const [r, setores] = await Promise.all([carregarRelatorioCoordenacao(f), db.servo

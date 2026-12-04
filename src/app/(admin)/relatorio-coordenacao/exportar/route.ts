@@ -7,7 +7,7 @@ import { carregarRelatorioCoordenacao, filtrosDe } from "@/lib/relatorioCoordena
 // uma linha por vez (pessoa, missão, setor, função), com os mesmos filtros da tela
 export async function GET(req: Request) {
   const usuario = await requireUser();
-  if (usuario.role !== "SUPER" && usuario.role !== "ADMIN") return new Response("Sem acesso.", { status: 403 });
+  if (usuario.role !== "SUPER") return new Response("Sem acesso.", { status: 403 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const r = await carregarRelatorioCoordenacao(filtrosDe(sp));
 
