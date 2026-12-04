@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Spectral, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import RegisterSW from "./RegisterSW";
+import AvisoNovaVersao from "./AvisoNovaVersao";
+import { buildNoAr } from "@/lib/versaoBuild";
 
 const spectral = Spectral({
   subsets: ["latin"],
@@ -26,6 +28,9 @@ export const metadata: Metadata = {
   title: "Quadrante — Movimento Campista",
   description: "Sistema de gestão de acampamentos",
   manifest: "/manifest.webmanifest",
+  // o Safari do iPhone transforma datas e números em links por conta própria; isso muda o texto da página e quebra a
+  // hidratação do React (erro #418), por exemplo nas datas da missão no formulário público de inscrição
+  formatDetection: { telephone: false, date: false, address: false, email: false },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -56,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       >
         {children}
         <RegisterSW />
+        {buildNoAr() && <AvisoNovaVersao versao={buildNoAr()!} />}
       </body>
     </html>
   );

@@ -172,3 +172,26 @@ test("o mesmo erro chegando pelo Sentry e pelo caminho direto vai uma vez só", 
     delete process.env.DISCORD_WEBHOOK_URL;
   }
 });
+
+test("erro de página aberta antes de uma atualização (ação não encontrada) não vai para o Discord", async () => {
+  const { ehErroDeVersaoAntiga } = await import("./alertaDiscord");
+  assert.equal(ehErroDeVersaoAntiga('UnrecognizedActionError: Server Action "40e07a" was not found on the server.'), true);
+  assert.equal(ehErroDeVersaoAntiga('Error: Server Action "abc" was not found on the server.'), true);
+  assert.equal(ehErroDeVersaoAntiga("TypeError: x is not a function"), false);
+  zerarControleDiscord();
+  const original = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = (async () => {
+    n++;
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  try {
+    process.env.DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/1/tok";
+    avisarDiscord({ titulo: 'UnrecognizedActionError: Server Action "40e07a" was not found on the server.', detalhe: null, local: "/formacao", pilha: [], eventId: null, ambiente: null }, "navegador");
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(n, 0);
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.DISCORD_WEBHOOK_URL;
+  }
+});

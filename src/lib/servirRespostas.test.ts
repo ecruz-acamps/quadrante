@@ -85,7 +85,7 @@ test("validarFixos normaliza nome e deixa CPF e celular só com dígitos", () =>
   const r = validarFixos(fixos);
   assert.deepEqual(r.ok && r.dados, {
     nome: "Maria da Silva", cpf: "52998224725", celular: "48999990000",
-    casado: false, conjugeNome: null, conjugeCelular: null, disponivel: true,
+    casado: false, conjugeNome: null, conjugeCelular: null, conjugeCampista: null, disponivel: true,
   });
 });
 
@@ -96,17 +96,19 @@ test("validarFixos rejeita CPF inválido e celular curto", () => {
   assert.equal(validarFixos({ ...fixos, celular: "48999990000" }).ok, true);
 });
 
-test("casado exige nome e celular do cônjuge", () => {
+test("casado exige nome, celular e se o cônjuge é campista", () => {
   const r = validarFixos({ ...fixos, casado: "Sim" });
   assert.equal(r.ok, false);
-  if (!r.ok) { assert.ok(r.erros.conjugeNome); assert.ok(r.erros.conjugeCelular); }
-  const ok = validarFixos({ ...fixos, casado: "Sim", conjugeNome: "joão souza", conjugeCelular: "(48) 98888-1111" });
-  assert.deepEqual(ok.ok && [ok.dados.casado, ok.dados.conjugeNome, ok.dados.conjugeCelular], [true, "João Souza", "48988881111"]);
+  if (!r.ok) { assert.ok(r.erros.conjugeNome); assert.ok(r.erros.conjugeCelular); assert.ok(r.erros.conjugeCampista); }
+  const ok = validarFixos({ ...fixos, casado: "Sim", conjugeNome: "joão souza", conjugeCelular: "(48) 98888-1111", conjugeCampista: "Não" });
+  assert.deepEqual(ok.ok && [ok.dados.casado, ok.dados.conjugeNome, ok.dados.conjugeCelular, ok.dados.conjugeCampista], [true, "João Souza", "48988881111", false]);
+  const sim = validarFixos({ ...fixos, casado: "Sim", conjugeNome: "joão souza", conjugeCelular: "(48) 98888-1111", conjugeCampista: "Sim" });
+  assert.equal(sim.ok && sim.dados.conjugeCampista, true);
 });
 
 test("não casado descarta dados de cônjuge enviados", () => {
   const r = validarFixos({ ...fixos, conjugeNome: "Fulano", conjugeCelular: "48988881111" });
-  assert.deepEqual(r.ok && [r.dados.conjugeNome, r.dados.conjugeCelular], [null, null]);
+  assert.deepEqual(r.ok && [r.dados.conjugeNome, r.dados.conjugeCelular, r.dados.conjugeCampista], [null, null, null]);
 });
 
 test("casado e disponivel só aceitam Sim ou Não", () => {

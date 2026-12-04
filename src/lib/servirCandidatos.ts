@@ -33,6 +33,7 @@ export async function registrarCandidato(
     casado: f.casado,
     conjugeNome: f.conjugeNome,
     conjugeCelular: f.conjugeCelular,
+    conjugeCampista: f.conjugeCampista,
     respostas: JSON.stringify(e.respostas),
     disponivel: f.disponivel,
   };

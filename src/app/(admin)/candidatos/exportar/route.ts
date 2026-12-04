@@ -21,7 +21,7 @@ export async function GET() {
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Candidatos");
-  const fixas = ["NOME", "CPF", "CELULAR", "STATUS", "PODE SERVIR", "DISPONÍVEL", "CASADO(A)", "CÔNJUGE", "CELULAR DO CÔNJUGE", "CÔNJUGE TAMBÉM CANDIDATO"];
+  const fixas = ["NOME", "CPF", "CELULAR", "STATUS", "PODE SERVIR", "DISPONÍVEL", "CASADO(A)", "CÔNJUGE", "CELULAR DO CÔNJUGE", "CÔNJUGE CAMPISTA", "CÔNJUGE TAMBÉM CANDIDATO"];
   ws.addRow([...fixas, ...perguntas.map((p) => p.titulo)]);
   ws.getRow(1).font = { bold: true };
   for (const c of candidatos) {
@@ -29,7 +29,7 @@ export async function GET() {
     const par = porId.get(ligacoes.get(c.id) ?? -1);
     ws.addRow([
       c.nome, c.cpf, c.celular, c.status, naoFezAcampamento(respostas) ? `NÃO (${AVISO_NAO_FEZ_ACAMPAMENTO.split(":")[0].toLowerCase()})` : "Sim", c.disponivel ? "Sim" : "Não", c.casado ? "Sim" : "Não",
-      c.conjugeNome ?? "", c.conjugeCelular ?? "", par?.nome ?? "",
+      c.conjugeNome ?? "", c.conjugeCelular ?? "", c.conjugeCampista == null ? "" : c.conjugeCampista ? "Sim" : "Não", par?.nome ?? "",
       ...perguntas.map((p) => {
         const v = respostas.find((r) => r.perguntaId === p.id)?.valor;
         return Array.isArray(v) ? v.join(", ") : (v ?? "");

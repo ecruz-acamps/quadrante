@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
+import { apagarFormularioGuardado, guardarFormulario, lerFormularioGuardado, preencherFormulario } from "@/lib/formularioGuardado";
 import { enviarCandidatura } from "@/lib/actionsServir";
 import { OUTRA, type PerguntaForm } from "@/lib/servirRespostas";
 
@@ -78,13 +80,42 @@ export default function ServirForm({
   const [estado, setEstado] = useState<Resultado>(null);
   const [casado, setCasado] = useState("");
   const [pending, startTransition] = useTransition();
+  const [desatualizada, setDesatualizada] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const restaurar = useRef<[string, string][] | null>(null);
+  const chave = `quadrante:servir:${missaoId}`;
   const erros: Record<string, string> = (estado && "erros" in estado && estado.erros) || {};
+
+  // voltou de um recarregamento por atualização do sistema: devolve as respostas guardadas
+  useEffect(() => {
+    const guardado = lerFormularioGuardado(chave);
+    if (!guardado || !formRef.current) return;
+    apagarFormularioGuardado(chave);
+    restaurar.current = guardado;
+    // marca o "casado" como a pessoa faria (o onChange mostra os campos do cônjuge, preenchidos no efeito abaixo)
+    const c = guardado.find(([k]) => k === "casado")?.[1];
+    if (c) formRef.current.querySelector<HTMLInputElement>(`input[name="casado"][value="${c === "Sim" ? "Sim" : "Não"}"]`)?.click();
+    preencherFormulario(formRef.current, guardado);
+  }, [chave]);
+  useEffect(() => {
+    if (restaurar.current && formRef.current) preencherFormulario(formRef.current, restaurar.current);
+  }, [casado]);
 
   // envio por onSubmit (e não por action=) para o React não limpar os campos quando há erro de validação
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const dados = new FormData(e.currentTarget);
-    startTransition(async () => setEstado(await enviarCandidatura(null, dados)));
+    const form = e.currentTarget;
+    const dados = new FormData(form);
+    startTransition(async () => {
+      try {
+        setEstado(await enviarCandidatura(null, dados));
+      } catch (err) {
+        // o sistema foi atualizado enquanto a pessoa preenchia: guarda as respostas e pede para recarregar
+        if (!unstable_isUnrecognizedActionError(err)) throw err;
+        guardarFormulario(chave, form);
+        setDesatualizada(true);
+      }
+    });
   }
 
   if (estado && "ok" in estado) {
@@ -93,12 +124,18 @@ export default function ServirForm({
         <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--sky)]">Resposta recebida</p>
         <h2 className="font-[var(--font-spectral)] text-2xl text-[var(--ink)]">Obrigado por se disponibilizar!</h2>
         <p className="text-sm text-[var(--ink-soft)]/80">A coordenação entrará em contato. Responder não garante vaga na equipe.</p>
+        {casado === "Sim" && (
+          <p className="mt-3 rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] p-3 text-sm font-medium text-[var(--ink)]">
+            <strong>Atenção: é necessário o cadastro dos dois.</strong> Esta ficha vale só para você. Agora seu cônjuge precisa
+            preencher a ficha dele(a), com o próprio nome e CPF.
+          </p>
+        )}
       </div>
     );
   }
 
   return (
-    <form onSubmit={enviar} className="card p-6 space-y-5">
+    <form ref={formRef} onSubmit={enviar} className="card p-6 space-y-5">
       <input type="hidden" name="missaoId" value={missaoId} />
 
       <Campo rotulo="Nome completo *" erro={erros.nome}>
@@ -122,6 +159,12 @@ export default function ServirForm({
           <Campo rotulo="Celular do cônjuge *" erro={erros.conjugeCelular}>
             <input name="conjugeCelular" required type="tel" maxLength={20} placeholder="(48) 99999-0000" className="input mt-1" />
           </Campo>
+          <Campo rotulo="O cônjuge é campista? *" erro={erros.conjugeCampista}>
+            <SimNao nome="conjugeCampista" obrigatorio />
+          </Campo>
+          <p className="text-xs font-medium text-[var(--amber)]">
+            Os dois precisam se cadastrar: depois de enviar esta ficha, seu cônjuge preenche a dele(a).
+          </p>
         </div>
       )}
 
@@ -153,6 +196,25 @@ export default function ServirForm({
         <p role="alert" className="text-[var(--signal)] text-sm">
           {estado.error}
         </p>
+      )}
+
+      {casado === "Sim" && (
+        <p role="note" className="rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] p-3 text-sm font-medium text-[var(--ink)]">
+          <strong>Atenção: é necessário o cadastro dos dois.</strong> Esta ficha vale só para você. Seu cônjuge também precisa
+          preencher a ficha dele(a), com o próprio nome e CPF.
+        </p>
+      )}
+
+      {desatualizada && (
+        <div role="alert" className="rounded border border-[var(--sky)]/40 bg-[var(--sky-soft)] p-3 text-sm text-[var(--ink)] space-y-2">
+          <p>
+            Esta página foi atualizada enquanto você preenchia. Toque em <strong>Recarregar</strong>: suas respostas voltam
+            preenchidas e é só enviar de novo.
+          </p>
+          <button type="button" onClick={() => window.location.reload()} className="btn-primary px-4 py-1.5">
+            Recarregar
+          </button>
+        </div>
       )}
 
       <button disabled={pending} className="btn-primary w-full py-2.5">

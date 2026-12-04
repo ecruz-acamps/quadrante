@@ -326,6 +326,7 @@ model Candidato {
   casado    Boolean @default(false)
   conjugeNome    String?
   conjugeCelular String? // só dígitos
+  conjugeCampista Boolean? // o cônjuge já fez o acampamento (só quando casado)
   respostas String  @default("[]") // JSON: lista de { perguntaId, titulo, tipo, valor } — "perguntaId" é a 1ª chave
   disponivel Boolean
   status    String  @default("PENDENTE") // PENDENTE | APROVADO | RECUSADO

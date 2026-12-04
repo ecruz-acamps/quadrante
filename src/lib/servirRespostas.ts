@@ -95,11 +95,11 @@ export function validarRespostas(
 
 export type EntradaFixos = {
   nome: string; cpf: string; celular: string; casado: string;
-  conjugeNome: string; conjugeCelular: string; disponivel: string;
+  conjugeNome: string; conjugeCelular: string; conjugeCampista?: string; disponivel: string;
 };
 export type DadosFixos = {
   nome: string; cpf: string; celular: string; casado: boolean;
-  conjugeNome: string | null; conjugeCelular: string | null; disponivel: boolean;
+  conjugeNome: string | null; conjugeCelular: string | null; conjugeCampista: boolean | null; disponivel: boolean;
 };
 
 const celularValido = (digitos: string) => digitos.length >= 10 && digitos.length <= 13;
@@ -121,7 +121,10 @@ export function validarFixos(
 
   let conjugeNome: string | null = null;
   let conjugeCelular: string | null = null;
+  let conjugeCampista: boolean | null = null;
   if (casado) {
+    conjugeCampista = simNao(e.conjugeCampista ?? "");
+    if (conjugeCampista === null) erros.conjugeCampista = "Responda se o cônjuge é campista.";
     conjugeNome = normalizarNome(e.conjugeNome);
     if (conjugeNome.length < 3 || conjugeNome.length > 120) erros.conjugeNome = "Informe o nome do cônjuge.";
     conjugeCelular = soDigitos(e.conjugeCelular);
@@ -130,7 +133,7 @@ export function validarFixos(
   if (Object.keys(erros).length) return { ok: false, erros };
   return {
     ok: true,
-    dados: { nome, cpf: soDigitos(e.cpf), celular, casado: casado!, conjugeNome, conjugeCelular, disponivel: disponivel! },
+    dados: { nome, cpf: soDigitos(e.cpf), celular, casado: casado!, conjugeNome, conjugeCelular, conjugeCampista, disponivel: disponivel! },
   };
 }
 

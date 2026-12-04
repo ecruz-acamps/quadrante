@@ -156,6 +156,7 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
                 casado: c.casado,
                 conjugeNome: c.conjugeNome,
                 conjugeCelular: c.conjugeCelular,
+                conjugeCampista: c.conjugeCampista,
                 disponivel: c.disponivel,
                 status: c.status,
                 criadoEm: c.criadoEm.toISOString(),
