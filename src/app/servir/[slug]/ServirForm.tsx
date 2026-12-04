@@ -124,6 +124,11 @@ export default function ServirForm({
         <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--sky)]">Resposta recebida</p>
         <h2 className="font-[var(--font-spectral)] text-2xl text-[var(--ink)]">Obrigado por se disponibilizar!</h2>
         <p className="text-sm text-[var(--ink-soft)]/80">A coordenação entrará em contato. Responder não garante vaga na equipe.</p>
+        {casado === "Sim" && (
+          <p className="mt-3 rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] p-3 text-sm font-medium text-[var(--ink)]">
+            Atenção: a ficha é individual. Seu cônjuge também precisa preencher agora a ficha dele(a): uma ficha não vale para os dois.
+          </p>
+        )}
       </div>
     );
   }
@@ -152,6 +157,9 @@ export default function ServirForm({
           </Campo>
           <Campo rotulo="Celular do cônjuge *" erro={erros.conjugeCelular}>
             <input name="conjugeCelular" required type="tel" maxLength={20} placeholder="(48) 99999-0000" className="input mt-1" />
+          </Campo>
+          <Campo rotulo="O cônjuge é campista? *" erro={erros.conjugeCampista}>
+            <SimNao nome="conjugeCampista" obrigatorio />
           </Campo>
         </div>
       )}
@@ -183,6 +191,12 @@ export default function ServirForm({
       {estado && "error" in estado && estado.error && (
         <p role="alert" className="text-[var(--signal)] text-sm">
           {estado.error}
+        </p>
+      )}
+
+      {casado === "Sim" && (
+        <p role="note" className="rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] p-3 text-sm font-medium text-[var(--ink)]">
+          Atenção: a ficha é individual. Seu cônjuge também precisa preencher a ficha dele(a): uma ficha não vale para os dois.
         </p>
       )}
 

@@ -44,6 +44,7 @@ export async function enviarCandidatura(_prev: unknown, formData: FormData) {
     casado: texto(formData, "casado"),
     conjugeNome: texto(formData, "conjugeNome"),
     conjugeCelular: texto(formData, "conjugeCelular"),
+    conjugeCampista: texto(formData, "conjugeCampista"),
     disponivel: texto(formData, "disponivel"),
   });
   const entrada: Record<number, EntradaResposta> = {};

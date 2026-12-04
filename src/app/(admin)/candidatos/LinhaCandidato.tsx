@@ -20,6 +20,7 @@ export type CandidatoView = {
   casado: boolean;
   conjugeNome: string | null;
   conjugeCelular: string | null;
+  conjugeCampista: boolean | null;
   disponivel: boolean;
   status: string;
   criadoEm: string;
@@ -140,6 +141,11 @@ export default function LinhaCandidato({
               Cônjuge informado: {c.conjugeNome}, {c.conjugeCelular}
             </>
           )}
+        </p>
+      )}
+      {c.casado && c.conjugeCampista !== null && (
+        <p className="text-sm">
+          Cônjuge campista: <strong>{c.conjugeCampista ? "Sim" : "Não"}</strong>
         </p>
       )}
 

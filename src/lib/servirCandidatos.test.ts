@@ -25,7 +25,7 @@ const novaMissao = (extra: { mes?: number; anoCalendario?: number } = {}) =>
 
 const fixos = (o: Partial<DadosFixos> = {}): DadosFixos => ({
   nome: "Maria Da Silva", cpf: "52998224725", celular: "48999990000",
-  casado: false, conjugeNome: null, conjugeCelular: null, disponivel: true, ...o,
+  casado: false, conjugeNome: null, conjugeCelular: null, conjugeCampista: null, disponivel: true, ...o,
 });
 
 test("registrarCandidato: mesmo CPF na mesma missão atualiza e não duplica", async () => {
