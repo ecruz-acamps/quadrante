@@ -92,9 +92,10 @@ export default function ServirForm({
     if (!guardado || !formRef.current) return;
     apagarFormularioGuardado(chave);
     restaurar.current = guardado;
-    preencherFormulario(formRef.current, guardado);
+    // marca o "casado" como a pessoa faria (o onChange mostra os campos do cônjuge, preenchidos no efeito abaixo)
     const c = guardado.find(([k]) => k === "casado")?.[1];
-    if (c) setCasado(c); // os campos do cônjuge aparecem e são preenchidos no efeito abaixo
+    if (c) formRef.current.querySelector<HTMLInputElement>(`input[name="casado"][value="${c === "Sim" ? "Sim" : "Não"}"]`)?.click();
+    preencherFormulario(formRef.current, guardado);
   }, [chave]);
   useEffect(() => {
     if (restaurar.current && formRef.current) preencherFormulario(formRef.current, restaurar.current);
