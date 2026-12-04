@@ -21,6 +21,7 @@ const NAV = [
   ["/financeiro", "Financeiro", false],
   ["/registros", "Não / Desistências / Faltas", false],
   ["/pessoas", "Pessoas", false],
+  ["/geladeira", "Geladeira", false],
   ["/cruzamentos", "Cruzamentos", false],
   ["/estatisticas", "Estatísticas", true],
   ["/duplicatas", "Possíveis Duplicatas", true],

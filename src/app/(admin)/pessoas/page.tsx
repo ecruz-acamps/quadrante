@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { geladeirasAtivas } from "@/lib/geladeira";
+import { dataBR } from "@/lib/geladeiraRegras";
 
 export default async function PessoasPage({
   searchParams,
@@ -22,6 +24,8 @@ export default async function PessoasPage({
     orderBy: termo ? { nome: "asc" } : { servos: { _count: "desc" } },
     take: termo ? 200 : 30,
   });
+
+  const naGeladeira = await geladeirasAtivas(pessoas.map((p) => p.id));
 
   return (
     <div>
@@ -49,7 +53,14 @@ export default async function PessoasPage({
           <tbody className="divide-y divide-[var(--line)]">
             {pessoas.map((p) => (
               <tr key={p.id}>
-                <td className="px-4 py-2">{p.nome}</td>
+                <td className="px-4 py-2">
+                  {p.nome}
+                  {naGeladeira.has(p.id) && (
+                    <span className="ml-2 whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[0.65rem] font-semibold text-sky-900">
+                      🧊 até {dataBR(naGeladeira.get(p.id)!.ate)}
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-2">{p.cidade || "—"}</td>
                 <td className="px-4 py-2 text-right font-[var(--font-plex-mono)]">{p._count.servos}</td>
                 <td className="px-4 py-2 text-right">

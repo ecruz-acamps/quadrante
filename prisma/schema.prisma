@@ -88,6 +88,7 @@ model Pessoa {
 
   servos Servo[]
   liberacoesConflito LiberacaoConflitoServo[]
+  geladeiras GeladeiraPessoa[]
 }
 
 model Servo {
@@ -423,4 +424,22 @@ model DesistenciaNeocampista {
   missao Missao @relation(fields: [missaoId], references: [id], onDelete: Cascade)
 
   @@index([missaoId])
+}
+
+// "Geladeira": servo que fica um tempo sem poder servir (ver src/lib/geladeira.ts). Vale para todas as missões até a
+// data "ate" (inclusive). Colocam SUPER e ADMIN; só o SUPER tira antes do prazo. Enquanto vale, adicionar a pessoa como
+// servo exige o código de liberação do Discord (o mesmo do bloqueio de missões próximas).
+model GeladeiraPessoa {
+  id          Int       @id @default(autoincrement())
+  pessoaId    Int
+  ate         String // AAAA-MM-DD (último dia na geladeira)
+  motivo      String
+  colocadaEm  DateTime  @default(now())
+  colocadaPor String
+  retiradaEm  DateTime?
+  retiradaPor String?
+
+  pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+
+  @@index([pessoaId])
 }

@@ -26,6 +26,7 @@ const NAV_ICONE: Record<string, string> = {
   "/financeiro": "coin",
   "/registros": "ban",
   "/pessoas": "user",
+  "/geladeira": "shield",
   "/cruzamentos": "copy",
   "/estatisticas": "chart",
   "/duplicatas": "copy",

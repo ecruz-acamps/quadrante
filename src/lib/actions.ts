@@ -30,7 +30,9 @@ import { normalizarNome } from "./nomes";
 import { FUNCOES, PAGAMENTOS, HORARIOS_CERCO, CAMISETAS } from "./constants";
 import { reservarHorarioCerco } from "./cercoReserva";
 import { edicaoDe } from "./missoes";
-import { gerarCodigo6Digitos, checarConflitoServo } from "./conflitoServo";
+import { gerarCodigo6Digitos, checarConflitoServo, semMotivoSePreciso } from "./conflitoServo";
+import { geladeirasAtivas } from "./geladeira";
+import { dataBR, MENSAGEM_DIRETOR, podeVerMotivoGeladeira, textoGeladeira } from "./geladeiraRegras";
 import { validarELiberarCodigo } from "./liberacaoConflito";
 import { alertar, notificarQuadrante } from "./notificacoes";
 import { prefichasConfigurada, sincronizarMissaoPrefichas } from "./prefichas";
@@ -400,6 +402,11 @@ export async function adicionarServoRapido(formData: FormData) {
       return { error: `Já está no quadrante desta missão (setor ${jaExiste.setor}).` };
     }
   } else if (nomeNovo) {
+    // nome digitado igual ao de alguém na geladeira: não deixa criar outro cadastro para escapar do bloqueio
+    const homonimos = await db.pessoa.findMany({ where: { nome: normalizarNome(nomeNovo) }, select: { id: true } });
+    if (homonimos.length && (await geladeirasAtivas(homonimos.map((h) => h.id))).size) {
+      return { error: "Já existe uma pessoa com este nome na geladeira. Escolha o cadastro dela na busca (vai pedir o código de liberação)." };
+    }
     const pessoa = await db.pessoa.create({ data: { nome: normalizarNome(nomeNovo) } });
     pessoaId = pessoa.id;
   } else {
@@ -419,6 +426,7 @@ export async function adicionarServoRapido(formData: FormData) {
           missaoConflitoNome: conflito.missaoConflitoNome,
           distancia: conflito.distancia,
           aviso: conflito.aviso,
+          geladeira: semMotivoSePreciso(conflito, usuario.role).geladeira,
         },
       };
     }
@@ -538,6 +546,7 @@ export async function criarServo(_prevState: unknown, formData: FormData) {
             missaoConflitoNome: conflito.missaoConflitoNome,
             distancia: conflito.distancia,
           aviso: conflito.aviso,
+          geladeira: semMotivoSePreciso(conflito, usuario.role).geladeira,
           },
         };
       }
@@ -590,6 +599,7 @@ export async function atualizarServo(_prevState: unknown, formData: FormData) {
             missaoConflitoNome: conflito.missaoConflitoNome,
             distancia: conflito.distancia,
           aviso: conflito.aviso,
+          geladeira: semMotivoSePreciso(conflito, usuario.role).geladeira,
           },
         };
       }
@@ -704,12 +714,14 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
       expiraEm: new Date(Date.now() + 15 * 60 * 1000),
     },
   });
+  const motivos: string[] = [];
+  if (conflito?.geladeira) motivos.push(`está NA GELADEIRA até ${dataBR(conflito.geladeira.ate)} (motivo: ${conflito.geladeira.motivo})`);
+  if (conflito?.aviso) motivos.push(`tem o aviso "${conflito.aviso}"`);
+  else if (conflito?.missaoConflitoNome) motivos.push(`já é servo ativo em "${missaoOrigemNome}"`);
   await alertar(
     "liberacao",
-    `Liberação de servo pendente: ${pessoa.nome}`,
-    conflito?.aviso
-      ? `${pessoa.nome} (${conflito.aviso}) está sendo cadastrado em "${missaoDestino.nome}". Para APROVAR, informe o código de liberação. Para negar, ignore.`
-      : `${pessoa.nome} já é servo ativo em "${missaoOrigemNome}" e está sendo cadastrado em "${missaoDestino.nome}". Para APROVAR, informe o código de liberação. Para negar, ignore.`,
+    `${conflito?.geladeira ? "🧊 " : ""}Liberação de servo pendente: ${pessoa.nome}`,
+    `${pessoa.nome} ${motivos.join(" e ") || "precisa de liberação"} e está sendo cadastrado em "${missaoDestino.nome}" por ${usuario.nome}. Para APROVAR, informe o código de liberação. Para negar, ignore.`,
     [
       { name: "Código de liberação", value: `**${codigo}**` },
       { name: "Válido por", value: "15 minutos" },
@@ -741,6 +753,12 @@ export async function repescarServo(servoId: number, novoSetor: string) {
   const servo = await db.servo.findUnique({ where: { id: servoId }, include: { pessoa: { select: { nome: true } } } });
   if (!servo) return { error: "Servo não encontrado." } as const;
   if (servo.status !== "DESISTIU") return { error: "Este servo não está como desistente." } as const;
+  const gelRep = await geladeirasAtivas([servo.pessoaId]);
+  const g = gelRep.get(servo.pessoaId);
+  if (g) {
+    const texto = textoGeladeira({ ate: g.ate, motivo: podeVerMotivoGeladeira(usuario.role) ? g.motivo : null });
+    return { error: `${texto} Para trazer de volta, use Editar e mude para Ativo: vai pedir o código de liberação.` } as const;
+  }
   if (!(await db.setor.findUnique({ where: { nome: novoSetor } }))) return { error: "Setor inválido." } as const;
   let funcao = servo.funcao;
   if (funcao === "COORDENADOR") {
@@ -800,6 +818,11 @@ export async function marcarStatusServo(servoId: number, status: string, motivo?
   });
   if (!servo || !podeMarcarServo({ setor, missaoIds }, servo)) {
     return { error: "Servo não encontrado no seu setor." } as const;
+  }
+  // voltar para Ativo alguém da geladeira não é com o coordenador
+  if (status === "ATIVO") {
+    const atual = await db.servo.findUnique({ where: { id: servo.id }, select: { status: true, pessoaId: true } });
+    if (atual && atual.status !== "ATIVO" && (await geladeirasAtivas([atual.pessoaId])).size) return { error: MENSAGEM_DIRETOR } as const;
   }
 
   const atualizado = await db.servo.update({

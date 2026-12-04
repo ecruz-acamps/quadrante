@@ -1,11 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { db } from "./db";
 import { requireRole, requireUser } from "./auth";
 import { podeAcessarMissao } from "./autorizacao";
 import { excedeuLimite, ipDoCliente } from "./rateLimit";
-import { notificarQuadrante } from "./notificacoes";
+import { alertar, notificarQuadrante } from "./notificacoes";
+import { geladeiraPorCpfOuNome } from "./geladeira";
+import { dataBR } from "./geladeiraRegras";
+import { semMotivoSePreciso } from "./conflitoServo";
 import { TIPOS_PERGUNTA, validarFixos, validarRespostas, type EntradaResposta, type TipoPergunta } from "./servirRespostas";
 import {
   atualizarPergunta, criarPergunta, definirPerguntaAtiva, garantirPerguntasIniciais,
@@ -55,6 +59,17 @@ export async function enviarCandidatura(_prev: unknown, formData: FormData) {
   if (Object.keys(erros).length || !fixos.ok || !respostas.ok) return { erros };
 
   await registrarCandidato(db, { missaoId, fixos: fixos.dados, respostas: respostas.respostas });
+  // alguém da geladeira se inscreveu: avisa no Discord (canal Liberação de servos), sem atrasar a resposta
+  const dadosFixos = fixos.dados;
+  after(async () => {
+    const g = await geladeiraPorCpfOuNome(dadosFixos.cpf, dadosFixos.nome).catch(() => null);
+    if (!g) return;
+    await alertar("liberacao", `🧊 Inscrição de servo na geladeira: ${dadosFixos.nome}`, `${dadosFixos.nome} se inscreveu para servir em "${missao.nome}", mas está na geladeira até ${dataBR(g.ate)}.`, [
+      { name: "Motivo", value: g.motivo },
+      { name: "Colocada por", value: g.colocadaPor },
+      { name: "Na triagem", value: "Aparece com o alerta da geladeira; aprovar pede o código de liberação." },
+    ]);
+  });
   revalidatePath("/candidatos");
   return { ok: true as const };
 }
@@ -133,6 +148,7 @@ export async function aprovarCandidatoServir(_prev: unknown, formData: FormData)
     pessoaId: pessoaIdRaw ? Number(pessoaIdRaw) : null,
     codigoLiberacao: texto(formData, "codigoLiberacao").trim() || null,
   });
+  if (!r.ok && "conflito" in r) return { ...r, conflito: semMotivoSePreciso(r.conflito, acesso.usuario.role) };
   if (r.ok) {
     await notificarQuadrante("adicionado", {
       nome: acesso.candidato.nome,

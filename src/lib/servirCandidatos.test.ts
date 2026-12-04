@@ -185,3 +185,42 @@ test("aprovarCandidato: quem respondeu Não em \"Você fez algum acampamento?\" 
   assert.deepEqual(r, { ok: false, erro: "Não fez acampamento: não pode servir." });
   assert.equal(await db.servo.count({ where: { missaoId: mi.id } }), 0);
 });
+
+test("geladeira: aprovar pede o código; sem escolher o cadastro existente, não escapa; com o código, entra", async () => {
+  const { checarConflitoServo } = await import("./conflitoServo");
+  const { hojeSP } = await import("./geladeiraRegras");
+  const mi = await novaMissao();
+  const pessoa = await db.pessoa.create({ data: { nome: "Gelado Da Silva", cpf: "935.411.347-80" } });
+  const ate = `${Number(hojeSP().slice(0, 4)) + 1}${hojeSP().slice(4)}`;
+  await db.geladeiraPessoa.create({ data: { pessoaId: pessoa.id, ate, motivo: "desobediência na missão", colocadaPor: "Admin" } });
+
+  const conf = await checarConflitoServo(pessoa.id, mi.id);
+  assert.deepEqual(conf?.geladeira, { ate, motivo: "desobediência na missão" });
+
+  await m.registrarCandidato(db, { missaoId: mi.id, fixos: fixos({ cpf: "93541134780", nome: "Gelado Da Silva" }), respostas: [] });
+  const c = await db.candidato.findFirstOrThrow({ where: { missaoId: mi.id } });
+  // como pessoa nova: recusado (mesmo CPF de quem está na geladeira)
+  const novo = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: null, codigoLiberacao: null });
+  assert.equal(novo.ok, false);
+  assert.match("erro" in novo ? novo.erro : "", /geladeira/);
+  // escolhendo o cadastro: pede o código
+  const r = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: pessoa.id, codigoLiberacao: null });
+  assert.ok(!r.ok && "conflito" in r && r.conflito.geladeira?.ate === ate);
+  // código errado não passa; o código certo (gerado como no Discord) libera
+  assert.equal((await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: pessoa.id, codigoLiberacao: "000000" })).ok, false);
+  await db.liberacaoConflitoServo.create({ data: { pessoaId: pessoa.id, missaoId: mi.id, codigo: "424242", expiraEm: new Date(Date.now() + 60_000) } });
+  const ok = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: pessoa.id, codigoLiberacao: "424242" });
+  assert.equal(ok.ok, true);
+  assert.equal(await db.servo.count({ where: { missaoId: mi.id, pessoaId: pessoa.id } }), 1);
+});
+
+test("geladeira vencida ou retirada não bloqueia", async () => {
+  const { checarConflitoServo } = await import("./conflitoServo");
+  const mi = await novaMissao();
+  const p1 = await db.pessoa.create({ data: { nome: "Venceu Ontem" } });
+  const p2 = await db.pessoa.create({ data: { nome: "Foi Tirado" } });
+  await db.geladeiraPessoa.create({ data: { pessoaId: p1.id, ate: "2020-01-01", motivo: "x", colocadaPor: "A" } });
+  await db.geladeiraPessoa.create({ data: { pessoaId: p2.id, ate: "2099-01-01", motivo: "x", colocadaPor: "A", retiradaEm: new Date(), retiradaPor: "S" } });
+  assert.equal(await checarConflitoServo(p1.id, mi.id), null);
+  assert.equal(await checarConflitoServo(p2.id, mi.id), null);
+});

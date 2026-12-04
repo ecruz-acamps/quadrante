@@ -3,13 +3,15 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { edicaoDe } from "@/lib/missoes";
+import GeladeiraPainel from "./GeladeiraPainel";
+import { geladeiraAtiva, hojeSP, podeColocarNaGeladeira, podeTirarDaGeladeira, podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 
 export default async function FichaPessoaPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireUser();
+  const usuario = await requireUser();
   const { id } = await params;
 
   const pessoa = await db.pessoa.findUnique({
@@ -25,6 +27,10 @@ export default async function FichaPessoaPage({
   });
   if (!pessoa) notFound();
 
+  const hoje = hojeSP();
+  const geladeiras = await db.geladeiraPessoa.findMany({ where: { pessoaId: pessoa.id }, orderBy: { colocadaEm: "desc" } });
+  const ativa = geladeiraAtiva(geladeiras, hoje);
+  const veMotivo = podeVerMotivoGeladeira(usuario.role);
   const participacoes = [...pessoa.servos].sort(
     (a, b) => edicaoDe(a.missao.nome) - edicaoDe(b.missao.nome) || a.missao.id - b.missao.id
   );
@@ -56,6 +62,28 @@ export default async function FichaPessoaPage({
           .map(([k, v]) => `${k}: ${v}`)
           .join(" · ") || "Sem dados de contato."}
       </p>
+
+      <GeladeiraPainel
+        pessoaId={pessoa.id}
+        nome={pessoa.nome}
+        hoje={hoje}
+        ativa={ativa ? { id: ativa.id, ate: ativa.ate, motivo: veMotivo ? ativa.motivo : null, colocadaPor: veMotivo ? ativa.colocadaPor : null } : null}
+        historico={
+          veMotivo
+            ? geladeiras.map((g) => ({
+                id: g.id,
+                ate: g.ate,
+                motivo: g.motivo,
+                colocadaPor: g.colocadaPor,
+                colocadaEm: g.colocadaEm.toISOString(),
+                retiradaEm: g.retiradaEm?.toISOString() ?? null,
+                retiradaPor: g.retiradaPor,
+              }))
+            : null
+        }
+        podeColocar={podeColocarNaGeladeira(usuario.role)}
+        podeTirar={podeTirarDaGeladeira(usuario.role)}
+      />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         <div className="stat-card">
