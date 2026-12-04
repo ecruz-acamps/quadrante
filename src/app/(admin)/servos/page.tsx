@@ -18,7 +18,9 @@ import MoverServo from "./MoverServo";
 import { normalizarBusca } from "@/lib/busca";
 
 // colunas da lista de servos no desktop (a largura é do card, via container query; abaixo disso vira card)
-const COLUNAS = "@4xl:grid-cols-[minmax(0,1.7fr)_8.5rem_9.5rem_5.5rem_16.5rem]";
+// Ações: Chamar, Editar, Disse sim, Disse não, Desistiu e Excluir quebram em duas linhas dentro da coluna
+// (antes ficavam presas numa linha só e invadiam a coluna Pago)
+const COLUNAS = "@4xl:grid-cols-[minmax(0,1.7fr)_8.5rem_9.5rem_5.5rem_18rem]";
 
 function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
@@ -280,7 +282,7 @@ export default async function ServosPage({
                     <Campo rotulo="Pago">
                       <PagoInlineSelect servoId={s.id} pago={s.pago} />
                     </Campo>
-                    <div className="col-span-2 flex flex-wrap items-center justify-end gap-1 border-t border-[#eef0f5] pt-3 @4xl:col-span-1 @4xl:flex-nowrap @4xl:border-0 @4xl:pt-0">
+                    <div className="col-span-2 flex min-w-0 flex-wrap items-center justify-end gap-1 border-t border-[#eef0f5] pt-3 @4xl:col-span-1 @4xl:border-0 @4xl:pt-0">
                       <ChamarButton nome={s.pessoa.nome} missaoNome={missao.nome} setor={s.setor} />
                       <Link
                         href={`/servos/${s.id}`}
