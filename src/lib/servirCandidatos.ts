@@ -2,6 +2,7 @@ import { AVISO_NAO_FEZ_ACAMPAMENTO, lerRespostas, naoFezAcampamento } from "./se
 import type { PrismaClient } from "@prisma/client";
 import { cpfReal, soDigitos } from "./cpf";
 import { checarConflitoServo } from "./conflitoServo";
+import { geladeiraPorCpfOuNome } from "./geladeira";
 import { validarELiberarCodigo } from "./liberacaoConflito";
 import type { DadosFixos, RespostaSalva } from "./servirRespostas";
 
@@ -105,7 +106,7 @@ export async function historicoDaPessoa(db: PrismaClient, pessoaId: number) {
 export type ResultadoAprovar =
   | { ok: true; servoId: number }
   | { ok: false; erro: string }
-  | { ok: false; conflito: { missaoConflitoNome: string; distancia: number } };
+  | { ok: false; conflito: { missaoConflitoNome: string; distancia: number; aviso?: string; geladeira?: { ate: string; motivo: string | null } } };
 
 export async function aprovarCandidato(
   db: PrismaClient,
@@ -121,6 +122,10 @@ export async function aprovarCandidato(
   if (!setor) return { ok: false, erro: "Escolha o setor." };
 
   let pessoaId = o.pessoaId;
+  // aprovar como pessoa nova não pode escapar da geladeira: com o mesmo CPF ou nome, tem que escolher o cadastro existente
+  if (pessoaId === null && (await geladeiraPorCpfOuNome(c.cpf, c.nome))) {
+    return { ok: false, erro: "Esta pessoa está na geladeira. Escolha o cadastro dela em “pessoas parecidas” (vai pedir o código de liberação)." };
+  }
   if (pessoaId !== null) {
     const pessoa = await db.pessoa.findUnique({ where: { id: pessoaId } });
     if (!pessoa) return { ok: false, erro: "Pessoa não encontrada." };
@@ -130,7 +135,10 @@ export async function aprovarCandidato(
     const conflito = await checarConflitoServo(pessoaId, c.missaoId);
     if (conflito && !(await validarELiberarCodigo(db, pessoaId, c.missaoId, o.codigoLiberacao))) {
       if (o.codigoLiberacao) return { ok: false, erro: "Código de liberação inválido ou expirado." };
-      return { ok: false, conflito: { missaoConflitoNome: conflito.missaoConflitoNome, distancia: conflito.distancia } };
+      return {
+        ok: false,
+        conflito: { missaoConflitoNome: conflito.missaoConflitoNome, distancia: conflito.distancia, aviso: conflito.aviso, geladeira: conflito.geladeira },
+      };
     }
     // só preenche o que está vazio no cadastro existente
     await db.pessoa.update({

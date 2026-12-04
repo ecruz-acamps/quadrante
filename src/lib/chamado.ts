@@ -1,3 +1,5 @@
+import { textoGeladeira } from "./geladeiraRegras";
+
 // Mensagens padrão do chamado de servo. Módulo puro: depois o envio pelo WhatsApp usa as mesmas mensagens.
 
 // "24º Acampamento Sênior" → "24"; sem número no começo devolve null
@@ -44,8 +46,15 @@ export function avisoChamado(nome: string): string | null {
   return AVISOS_CHAMADO[normalizarNome(nome)] ?? null;
 }
 
-export function descreverConflito(c: { missaoConflitoNome: string; distancia: number; aviso?: string }): string {
-  return c.aviso
-    ? `ATENÇÃO: ${c.aviso}. Precisa de liberação da coordenação.`
-    : `Já é servo ativo em ${c.missaoConflitoNome}, a ${c.distancia} mês(es) de distância.`;
+export function descreverConflito(c: {
+  missaoConflitoNome: string;
+  distancia: number;
+  aviso?: string;
+  geladeira?: { ate: string; motivo: string | null };
+}): string {
+  const partes: string[] = [];
+  if (c.geladeira) partes.push(`🧊 ${textoGeladeira(c.geladeira)}`);
+  if (c.aviso) partes.push(`ATENÇÃO: ${c.aviso}. Precisa de liberação da coordenação.`);
+  else if (c.missaoConflitoNome) partes.push(`Já é servo ativo em ${c.missaoConflitoNome}, a ${c.distancia} mês(es) de distância.`);
+  return partes.join(" ");
 }

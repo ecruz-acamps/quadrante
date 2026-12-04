@@ -1,6 +1,7 @@
 "use client";
 
 import { descreverConflito } from "@/lib/chamado";
+import { textoGeladeira } from "@/lib/geladeiraRegras";
 
 import { useState, useTransition } from "react";
 import {
@@ -23,6 +24,7 @@ export type CandidatoView = {
   status: string;
   criadoEm: string;
   respostas: RespostaSalva[];
+  geladeira: { ate: string; motivo: string | null } | null;
   conjuge: { id: number; nome: string } | null;
 };
 
@@ -73,7 +75,7 @@ export default function LinhaCandidato({
   const outras = c.respostas.length;
   const impedido = naoFezAcampamento(c.respostas);
   return (
-    <div className={`card p-4 space-y-2 ${impedido ? "border border-[var(--signal)]/50" : ""}`} id={`candidato-${c.id}`}>
+    <div className={`card p-4 space-y-2 ${impedido ? "border border-[var(--signal)]/50" : c.geladeira ? "border border-[var(--signal)]/50" : ""}`} id={`candidato-${c.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium text-[var(--ink)]">
@@ -111,6 +113,12 @@ export default function LinhaCandidato({
           )}
         </div>
       </div>
+
+      {c.geladeira && (
+        <p role="alert" className="rounded bg-[var(--signal-soft)] px-3 py-2 text-sm font-medium text-[var(--signal)]">
+          🧊 {textoGeladeira(c.geladeira).replace(/([^.!?])$/, "$1.")} Aprovar pede o código de liberação do Discord.
+        </p>
+      )}
 
       {impedido && (
         <p role="alert" className="rounded bg-[var(--signal-soft)] px-3 py-2 text-sm font-medium text-[var(--signal)]">

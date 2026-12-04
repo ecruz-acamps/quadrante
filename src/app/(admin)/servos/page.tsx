@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { geladeirasAtivas } from "@/lib/geladeira";
+import { dataBR } from "@/lib/geladeiraRegras";
 import { requireUser, getMissaoAtiva, getMissoesPermitidas } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { FUNCOES, ordenarSetores } from "@/lib/constants";
@@ -100,6 +102,7 @@ export default async function ServosPage({
     _count: true,
   });
   const missoesPorPessoa = new Map(contagens.map((c) => [c.pessoaId, c._count]));
+  const naGeladeira = await geladeirasAtivas(servos.map((s) => s.pessoaId));
 
   const grupos = new Map<string, typeof servos>();
   for (const nomeSetor of setores.map((se) => se.nome)) {
@@ -260,6 +263,11 @@ export default async function ServosPage({
                           >
                             {s.pessoa.celular}
                           </a>
+                        )}
+                        {naGeladeira.has(s.pessoaId) && (
+                          <Link href={`/pessoas/${s.pessoaId}#geladeira`} title={`Na geladeira até ${dataBR(naGeladeira.get(s.pessoaId)!.ate)}`} className="whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[0.65rem] font-semibold text-sky-900">
+                            🧊 até {dataBR(naGeladeira.get(s.pessoaId)!.ate)}
+                          </Link>
                         )}
                         {(missoesPorPessoa.get(s.pessoaId) ?? 1) <= 1 && (
                           <span className="whitespace-nowrap rounded-full bg-[#e6f2ea] px-2 py-0.5 font-[var(--font-plex-mono)] text-[0.65rem] font-medium text-[#2f6b45]">

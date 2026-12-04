@@ -5,6 +5,8 @@ import { ordenarSetores } from "@/lib/constants";
 import { ligarConjuges } from "@/lib/servirConjuge";
 import { listarPerguntasAtivas } from "@/lib/servirPerguntasDb";
 import { lerRespostas, naoFezAcampamento, type RespostaSalva } from "@/lib/servirRespostas";
+import { geladeirasAtivas } from "@/lib/geladeira";
+import { podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 import LinhaCandidato from "./LinhaCandidato";
 import ServirConfig from "../configuracoes/ServirConfig";
 
@@ -27,6 +29,18 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
   const ligacoes = ligarConjuges(todos);
   const porId = new Map(todos.map((c) => [c.id, c]));
   const itens = todos.map((c) => ({ c, respostas: lerRespostas(c.respostas) }));
+  // candidatos na geladeira: mesmo CPF ou mesmo nome de uma pessoa que está nela
+  const geladeiras = await geladeirasAtivas();
+  const pessoasGel = geladeiras.size
+    ? await db.pessoa.findMany({ where: { id: { in: [...geladeiras.keys()] } }, select: { id: true, nome: true, cpf: true } })
+    : [];
+  const veMotivo = podeVerMotivoGeladeira(usuario.role);
+  const geladeiraDo = (c: { cpf: string; nome: string }) => {
+    const cpf = c.cpf.replace(/\D/g, "");
+    const p = pessoasGel.find((x) => (cpf.length === 11 && (x.cpf ?? "").replace(/\D/g, "") === cpf) || x.nome.trim().toLowerCase() === c.nome.trim().toLowerCase());
+    const g = p && geladeiras.get(p.id);
+    return g ? { ate: g.ate, motivo: veMotivo ? g.motivo : null } : null;
+  };
 
   const status = sp.status ?? "PENDENTE";
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -146,6 +160,7 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
                 status: c.status,
                 criadoEm: c.criadoEm.toISOString(),
                 respostas,
+                geladeira: geladeiraDo(c),
                 conjuge: par ? { id: par.id, nome: par.nome } : null,
               }}
             />
