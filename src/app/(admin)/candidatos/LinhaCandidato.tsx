@@ -7,7 +7,7 @@ import {
   aprovarCandidatoServir, parecidasDoCandidatoServir, reabrirCandidatoServir, recusarCandidatoServir,
 } from "@/lib/actionsServir";
 import { solicitarLiberacaoConflito } from "@/lib/actions";
-import type { RespostaSalva } from "@/lib/servirRespostas";
+import { AVISO_NAO_FEZ_ACAMPAMENTO, ehPerguntaFezAcampamento, naoFezAcampamento, type RespostaSalva } from "@/lib/servirRespostas";
 
 type Parecida = Awaited<ReturnType<typeof parecidasDoCandidatoServir>>[number];
 
@@ -71,8 +71,9 @@ export default function LinhaCandidato({
   }
 
   const outras = c.respostas.length;
+  const impedido = naoFezAcampamento(c.respostas);
   return (
-    <div className="card p-4 space-y-2" id={`candidato-${c.id}`}>
+    <div className={`card p-4 space-y-2 ${impedido ? "border border-[var(--signal)]/50" : ""}`} id={`candidato-${c.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium text-[var(--ink)]">
@@ -89,7 +90,13 @@ export default function LinhaCandidato({
         <div className="flex gap-2 text-sm">
           {c.status === "PENDENTE" && (
             <>
-              <button type="button" disabled={!c.disponivel || pending} onClick={abrirPainel} className="btn-primary px-3 py-1.5">
+              <button
+                type="button"
+                disabled={!c.disponivel || impedido || pending}
+                title={impedido ? AVISO_NAO_FEZ_ACAMPAMENTO : undefined}
+                onClick={abrirPainel}
+                className="btn-primary px-3 py-1.5"
+              >
                 Aprovar
               </button>
               <button type="button" disabled={pending} onClick={() => startTransition(async () => void (await recusarCandidatoServir(c.id)))} className="btn-link">
@@ -104,6 +111,12 @@ export default function LinhaCandidato({
           )}
         </div>
       </div>
+
+      {impedido && (
+        <p role="alert" className="rounded bg-[var(--signal-soft)] px-3 py-2 text-sm font-medium text-[var(--signal)]">
+          ⚠ {AVISO_NAO_FEZ_ACAMPAMENTO}. Respondeu “Não” em “Você fez algum acampamento?”.
+        </p>
+      )}
 
       {c.casado && (
         <p className="text-sm">
@@ -130,9 +143,14 @@ export default function LinhaCandidato({
       {respostasAbertas && (
         <dl className="text-sm divide-y divide-[var(--line)] rounded border border-[var(--line)]">
           {c.respostas.map((r) => (
-            <div key={r.perguntaId} className="px-3 py-1.5">
+            <div
+              key={r.perguntaId}
+              className={`px-3 py-1.5 ${ehPerguntaFezAcampamento(r) && r.valor === "Não" ? "bg-[var(--signal-soft)] text-[var(--signal)]" : ""}`}
+            >
               <dt className="text-[var(--ink-soft)]/70 text-xs">{r.titulo}</dt>
-              <dd>{Array.isArray(r.valor) ? r.valor.join(", ") : r.valor}</dd>
+              <dd className={ehPerguntaFezAcampamento(r) && r.valor === "Não" ? "font-semibold" : undefined}>
+                {Array.isArray(r.valor) ? r.valor.join(", ") : r.valor}
+              </dd>
             </div>
           ))}
         </dl>

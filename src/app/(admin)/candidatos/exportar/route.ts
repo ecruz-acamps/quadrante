@@ -3,16 +3,8 @@ import { requireUser, getMissaoAtiva } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ligarConjuges } from "@/lib/servirConjuge";
 import { listarPerguntasAtivas } from "@/lib/servirPerguntasDb";
-import type { RespostaSalva } from "@/lib/servirRespostas";
+import { AVISO_NAO_FEZ_ACAMPAMENTO, lerRespostas, naoFezAcampamento } from "@/lib/servirRespostas";
 
-function lerRespostas(json: string): RespostaSalva[] {
-  try {
-    const v: unknown = JSON.parse(json);
-    return Array.isArray(v) ? (v as RespostaSalva[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 // candidatos a servir da missão ativa em Excel: dados fixos + uma coluna por pergunta ativa
 export async function GET() {
@@ -29,14 +21,14 @@ export async function GET() {
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Candidatos");
-  const fixas = ["NOME", "CPF", "CELULAR", "STATUS", "DISPONÍVEL", "CASADO(A)", "CÔNJUGE", "CELULAR DO CÔNJUGE", "CÔNJUGE TAMBÉM CANDIDATO"];
+  const fixas = ["NOME", "CPF", "CELULAR", "STATUS", "PODE SERVIR", "DISPONÍVEL", "CASADO(A)", "CÔNJUGE", "CELULAR DO CÔNJUGE", "CÔNJUGE TAMBÉM CANDIDATO"];
   ws.addRow([...fixas, ...perguntas.map((p) => p.titulo)]);
   ws.getRow(1).font = { bold: true };
   for (const c of candidatos) {
     const respostas = lerRespostas(c.respostas);
     const par = porId.get(ligacoes.get(c.id) ?? -1);
     ws.addRow([
-      c.nome, c.cpf, c.celular, c.status, c.disponivel ? "Sim" : "Não", c.casado ? "Sim" : "Não",
+      c.nome, c.cpf, c.celular, c.status, naoFezAcampamento(respostas) ? `NÃO (${AVISO_NAO_FEZ_ACAMPAMENTO.split(":")[0].toLowerCase()})` : "Sim", c.disponivel ? "Sim" : "Não", c.casado ? "Sim" : "Não",
       c.conjugeNome ?? "", c.conjugeCelular ?? "", par?.nome ?? "",
       ...perguntas.map((p) => {
         const v = respostas.find((r) => r.perguntaId === p.id)?.valor;
