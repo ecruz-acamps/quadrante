@@ -9,6 +9,19 @@ import { dadosAcampamento, participantesDaMissao, type RelatorioPrefichas } from
 
 export const prefichasConfigurada = () => Boolean(process.env.PREFICHAS_URL && process.env.PREFICHAS_CHAVE);
 
+// A partir de qual missão a integração vale (PREFICHAS_A_PARTIR_DE = id da missão, escolhida em Configurações › Pré-fichas):
+// entram essa missão e as cadastradas depois dela. Sem escolha, nenhuma missão vai para as pré-fichas.
+export function missaoInicialPrefichas(): number | null {
+  const n = Number(process.env.PREFICHAS_A_PARTIR_DE);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+export const missaoNaIntegracao = (missaoId: number) => {
+  const ini = missaoInicialPrefichas();
+  return ini !== null && missaoId >= ini;
+};
+// integração ligada e esta missão dentro do período escolhido
+export const prefichasParaMissao = (missaoId: number) => prefichasConfigurada() && missaoNaIntegracao(missaoId);
+
 type Resposta<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
 export async function chamarPrefichas<T>(
@@ -51,6 +64,7 @@ export type StatusPrefichas = { ok: boolean; acampamento: string; modalidades: s
 // Cria ou atualiza o acampamento da missão nas pré-fichas e grava o resultado na missão.
 export async function sincronizarMissaoPrefichas(missaoId: number): Promise<{ ok: true; nome: string } | { ok: false; erro: string }> {
   if (!prefichasConfigurada()) return { ok: false, erro: "Integração com as pré-fichas não configurada." };
+  if (!missaoNaIntegracao(missaoId)) return { ok: false, erro: "Esta missão está fora da integração (Configurações › Pré-fichas › A partir da missão)." };
   const m = await db.missao.findUnique({ where: { id: missaoId } });
   if (!m) return { ok: false, erro: "Missão não encontrada." };
   const r = await chamarPrefichas<{ acao: string; nome: string }>("PUT", `/missoes/${m.id}`, dadosAcampamento(m), { timeoutMs: 8_000 });

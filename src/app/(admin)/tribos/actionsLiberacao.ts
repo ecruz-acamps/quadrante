@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { podeAcessarMissao } from "@/lib/autorizacao";
 import { db } from "@/lib/db";
-import { enviarNeocampistasPrefichas, prefichasConfigurada } from "@/lib/prefichas";
+import { enviarNeocampistasPrefichas, prefichasParaMissao } from "@/lib/prefichas";
 
 // "QUADRANTE OK - Liberar Evangelização": a secretaria confirma que as tribos estão prontas e a Evangelização
 // passa a poder baixar as fichas separadas por tribo. Com a integração das pré-fichas ligada, os neocampistas da
@@ -19,7 +19,7 @@ export async function liberarEvangelizacaoAction(missaoId: number, liberar: bool
       : { fichasEvangelizacaoLiberadasEm: null, fichasEvangelizacaoLiberadasPor: null },
   });
   let avisoPrefichas: string | undefined;
-  if (liberar && prefichasConfigurada()) {
+  if (liberar && prefichasParaMissao(missaoId)) {
     const r = await enviarNeocampistasPrefichas(missaoId);
     if (!r.ok) avisoPrefichas = `Liberado, mas as pré-fichas não foram atualizadas: ${r.erro} Use "Reenviar às pré-fichas".`;
   }

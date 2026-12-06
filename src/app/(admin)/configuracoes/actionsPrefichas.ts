@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { removeEnvValue, setEnvValue } from "@/lib/envFile";
-import { chamarPrefichas, sincronizarMissaoPrefichas, type StatusPrefichas } from "@/lib/prefichas";
+import { chamarPrefichas, missaoInicialPrefichas, sincronizarMissaoPrefichas, type StatusPrefichas } from "@/lib/prefichas";
 import { chaveValida, validarUrlPrefichas } from "@/lib/prefichasDados";
 
 export type EstadoPrefichas = { erro?: string; ok?: string } | null;
@@ -24,7 +24,7 @@ export async function salvarPrefichasAction(_prev: EstadoPrefichas, fd: FormData
   await setEnvValue("PREFICHAS_CHAVE", chave);
   revalidatePath("/configuracoes");
   revalidatePath("/missoes");
-  return { ok: `Conectado ao sistema de pré-fichas "${r.dados.acampamento}". Agora sincronize as missões.` };
+  return { ok: `Conectado ao sistema de pré-fichas "${r.dados.acampamento}". Agora escolha a partir de qual missão sincronizar.` };
 }
 
 export async function testarPrefichasAction(): Promise<EstadoPrefichas> {
@@ -33,10 +33,25 @@ export async function testarPrefichasAction(): Promise<EstadoPrefichas> {
   return r.ok ? { ok: `Conexão funcionando: "${r.dados.acampamento}" (tribos: ${r.dados.tribos.join(", ")}).` } : { erro: r.erro };
 }
 
-// Cria/atualiza nas pré-fichas o acampamento de cada missão
+// Escolhe a partir de qual missão a integração vale e já sincroniza essas missões
+export async function escolherInicioPrefichasAction(missaoId: number): Promise<EstadoPrefichas> {
+  await requireRole("SUPER");
+  if (!Number.isInteger(missaoId) || missaoId <= 0) return { erro: "Escolha a missão." };
+  const m = await db.missao.findUnique({ where: { id: missaoId }, select: { nome: true } });
+  if (!m) return { erro: "Missão não encontrada." };
+  await setEnvValue("PREFICHAS_A_PARTIR_DE", String(missaoId));
+  revalidatePath("/configuracoes");
+  revalidatePath("/tribos");
+  const r = await sincronizarTodasAction();
+  return r?.erro ? r : { ok: `A integração vale a partir de "${m.nome}". ${r?.ok ?? ""}` };
+}
+
+// Cria/atualiza nas pré-fichas o acampamento de cada missão da integração (a escolhida e as cadastradas depois)
 export async function sincronizarTodasAction(): Promise<EstadoPrefichas> {
   await requireRole("SUPER");
-  const missoes = await db.missao.findMany({ select: { id: true, nome: true }, orderBy: { id: "asc" } });
+  const inicio = missaoInicialPrefichas();
+  if (inicio === null) return { erro: "Escolha antes a partir de qual missão sincronizar." };
+  const missoes = await db.missao.findMany({ where: { id: { gte: inicio } }, select: { id: true, nome: true }, orderBy: { id: "asc" } });
   const falhas: string[] = [];
   for (const m of missoes) {
     const r = await sincronizarMissaoPrefichas(m.id);
@@ -51,6 +66,7 @@ export async function desligarPrefichasAction(): Promise<EstadoPrefichas> {
   await requireRole("SUPER");
   await removeEnvValue("PREFICHAS_CHAVE");
   await removeEnvValue("PREFICHAS_URL");
+  await removeEnvValue("PREFICHAS_A_PARTIR_DE");
   revalidatePath("/configuracoes");
   revalidatePath("/missoes");
   return { ok: "Integração com as pré-fichas desligada." };

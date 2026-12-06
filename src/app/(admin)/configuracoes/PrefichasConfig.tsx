@@ -3,13 +3,16 @@
 import { useActionState, useState, useTransition } from "react";
 import {
   desligarPrefichasAction,
+  escolherInicioPrefichasAction,
   salvarPrefichasAction,
   sincronizarTodasAction,
   testarPrefichasAction,
   type EstadoPrefichas,
 } from "./actionsPrefichas";
 
-export default function PrefichasConfig({ url: urlAtual, temChave }: { url: string; temChave: boolean }) {
+type Props = { url: string; temChave: boolean; missoes: { id: number; nome: string }[]; inicio: number | null };
+
+export default function PrefichasConfig({ url: urlAtual, temChave, missoes, inicio }: Props) {
   const [estado, salvar, salvando] = useActionState(salvarPrefichasAction, null);
   // controlados: um erro não apaga o que foi digitado
   const [url, setUrl] = useState(urlAtual);
@@ -18,11 +21,14 @@ export default function PrefichasConfig({ url: urlAtual, temChave }: { url: stri
   const [ocupado, iniciar] = useTransition();
   const msg = outro ?? estado;
   const ligada = Boolean(urlAtual && temChave);
+  const [escolhida, setEscolhida] = useState(inicio ? String(inicio) : "");
+  const nomeInicio = missoes.find((m) => m.id === inicio)?.nome;
+  const quantas = inicio ? missoes.filter((m) => m.id >= inicio).length : 0;
 
   return (
     <div className="card p-4 space-y-3">
       <p className="text-sm text-[var(--ink-soft)]/80">
-        Liga o Quadrante ao sistema de pré-fichas (fila de espera): cada missão criada aqui vira um acampamento lá, e o
+        Liga o Quadrante ao sistema de pré-fichas (fila de espera): cada missão da integração vira um acampamento lá, e o
         botão <strong>QUADRANTE OK - Liberar Evangelização</strong> (Tribos) tira da fila os neocampistas da missão, pelo
         CPF, registrando o acampamento e a tribo.
       </p>
@@ -73,12 +79,52 @@ export default function PrefichasConfig({ url: urlAtual, temChave }: { url: stri
         </button>
       </form>
       {ligada && (
+        <div className="rounded border border-[var(--line)] p-3 space-y-2 text-sm">
+          <label className="block">
+            A partir da missão
+            <span className="block text-xs text-[var(--ink-soft)]/70">
+              Entram esta missão e as cadastradas depois dela (inclusive as que forem criadas). As anteriores não vão para
+              as pré-fichas.
+            </span>
+            <select value={escolhida} onChange={(e) => setEscolhida(e.target.value)} className="input mt-1 py-1.5">
+              <option value="">Escolha a missão…</option>
+              {missoes.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs">
+            {nomeInicio ? (
+              <span>
+                Hoje: a partir de <strong>{nomeInicio}</strong> ({quantas} {quantas === 1 ? "missão" : "missões"} na integração).
+              </span>
+            ) : (
+              <span className="text-[var(--signal)]">Nenhuma missão escolhida: nada é enviado às pré-fichas.</span>
+            )}
+          </p>
+          <button
+            type="button"
+            className="btn-primary px-4 py-2"
+            disabled={ocupado || !escolhida || escolhida === String(inicio ?? "")}
+            onClick={() => {
+              const nome = missoes.find((m) => String(m.id) === escolhida)?.nome;
+              if (!window.confirm(`Sincronizar com as pré-fichas a partir de "${nome}"? Esta missão e as cadastradas depois dela viram acampamentos lá.`)) return;
+              iniciar(async () => setOutro(await escolherInicioPrefichasAction(Number(escolhida))));
+            }}
+          >
+            {ocupado ? "Aguarde..." : "Salvar e sincronizar"}
+          </button>
+        </div>
+      )}
+      {ligada && (
         <div className="flex flex-wrap gap-4 text-sm">
           <button type="button" className="btn-link" disabled={ocupado} onClick={() => iniciar(async () => setOutro(await testarPrefichasAction()))}>
             Testar conexão
           </button>
-          <button type="button" className="btn-link" disabled={ocupado} onClick={() => iniciar(async () => setOutro(await sincronizarTodasAction()))}>
-            {ocupado ? "Aguarde..." : "Sincronizar todas as missões"}
+          <button type="button" className="btn-link" disabled={ocupado || !inicio} onClick={() => iniciar(async () => setOutro(await sincronizarTodasAction()))}>
+            {ocupado ? "Aguarde..." : "Sincronizar de novo as missões da integração"}
           </button>
           <button
             type="button"
