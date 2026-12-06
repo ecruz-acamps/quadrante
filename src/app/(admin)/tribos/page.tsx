@@ -9,7 +9,7 @@ import MoverCampista, { type OpcaoTribo } from "./MoverCampista";
 import SortearTribosButton from "./SortearTribosButton";
 import SincronizarOneDrive from "./SincronizarOneDrive";
 import LiberarEvangelizacao from "./LiberarEvangelizacao";
-import { prefichasConfigurada } from "@/lib/prefichas";
+import { prefichasParaMissao } from "@/lib/prefichas";
 import { lerRelatorio } from "@/lib/prefichasDados";
 
 async function garantirTribos(missaoId: number) {
@@ -100,7 +100,7 @@ export default async function TribosPage() {
         liberadaEm={missao.fichasEvangelizacaoLiberadasEm?.toISOString() ?? null}
         liberadaPor={missao.fichasEvangelizacaoLiberadasPor}
         prefichas={
-          prefichasConfigurada()
+          prefichasParaMissao(missao.id)
             ? {
                 enviadoEm: missao.prefichasEnviadoEm?.toISOString() ?? null,
                 relatorio: lerRelatorio(missao.prefichasRelatorio),

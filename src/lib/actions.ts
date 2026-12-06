@@ -35,7 +35,7 @@ import { geladeirasAtivas } from "./geladeira";
 import { dataBR, MENSAGEM_DIRETOR, podeVerMotivoGeladeira, textoGeladeira } from "./geladeiraRegras";
 import { validarELiberarCodigo } from "./liberacaoConflito";
 import { alertar, notificarQuadrante } from "./notificacoes";
-import { prefichasConfigurada, sincronizarMissaoPrefichas } from "./prefichas";
+import { prefichasParaMissao, sincronizarMissaoPrefichas } from "./prefichas";
 import { excedeuLimite, limparLimite, ipDoCliente } from "./rateLimit";
 
 // ---------- auth ----------
@@ -106,7 +106,7 @@ export async function criarMissao(formData: FormData) {
   });
   await setMissaoAtiva(m.id);
   // cria o acampamento no sistema de pré-fichas (se a integração estiver configurada; falha fica registrada na missão)
-  if (prefichasConfigurada()) await sincronizarMissaoPrefichas(m.id);
+  if (prefichasParaMissao(m.id)) await sincronizarMissaoPrefichas(m.id);
   revalidatePath("/");
   revalidatePath("/missoes");
 }
@@ -143,7 +143,7 @@ export async function atualizarMissao(
       ...(vagas !== null ? { cercoMaxPorHorario: vagas } : {}),
     },
   });
-  if (prefichasConfigurada()) await sincronizarMissaoPrefichas(id);
+  if (prefichasParaMissao(id)) await sincronizarMissaoPrefichas(id);
   revalidatePath("/missoes");
   revalidatePath(`/cerco/${String(formData.get("cercoSlug")).toLowerCase().replace(/[^a-z0-9-]/g, "")}`);
   return { ok: true } as const;
