@@ -1,6 +1,8 @@
 import { db } from "./db";
 import { avisoChamado } from "./chamado";
 import { geladeiraDaPessoa } from "./geladeira";
+import { missaoAnteriorDoTipo } from "./liderAnterior";
+import { ehSetorLideres } from "./setorLideres";
 
 export type ConflitoServo = {
   missaoConflitoId: number;
@@ -8,15 +10,38 @@ export type ConflitoServo = {
   distancia: number;
   aviso?: string; // conflito por aviso interno da pessoa (não por proximidade de missões)
   geladeira?: { ate: string; motivo: string | null }; // pessoa na geladeira (motivo só para SUPER/ADMIN: ver semMotivoSePreciso)
+  liderAnterior?: { missaoNome: string }; // foi LÍDER na missão anterior do mesmo tipo: precisa da liberação do padre
 };
 
 // checa se `pessoaId` já é servo ATIVO em outra missão a menos de 3 meses de `missaoDestinoId`.
 // só compara missões que tenham `mes` e `anoCalendario` preenchidos — sem essa data, a missão nunca conflita.
 // A geladeira entra junto: quem está nela também precisa do código de liberação (um código só libera os dois casos).
+// Quem foi LÍDER na missão anterior do mesmo tipo também (liderAnterior).
 export async function checarConflitoServo(pessoaId: number, missaoDestinoId: number): Promise<ConflitoServo | null> {
-  const [base, gel] = await Promise.all([conflitoDeMissoes(pessoaId, missaoDestinoId), geladeiraDaPessoa(pessoaId)]);
-  if (!gel) return base;
-  return { ...(base ?? { missaoConflitoId: 0, missaoConflitoNome: "", distancia: 0 }), geladeira: { ate: gel.ate, motivo: gel.motivo } };
+  const [base, gel, lider] = await Promise.all([
+    conflitoDeMissoes(pessoaId, missaoDestinoId),
+    geladeiraDaPessoa(pessoaId),
+    liderNaMissaoAnterior(pessoaId, missaoDestinoId),
+  ]);
+  if (!gel && !lider) return base;
+  return {
+    ...(base ?? { missaoConflitoId: 0, missaoConflitoNome: "", distancia: 0 }),
+    ...(gel ? { geladeira: { ate: gel.ate, motivo: gel.motivo } } : {}),
+    ...(lider ? { liderAnterior: lider } : {}),
+  };
+}
+
+// foi servo ATIVO no setor LÍDERES na missão do mesmo tipo logo antes do destino?
+async function liderNaMissaoAnterior(pessoaId: number, missaoDestinoId: number): Promise<{ missaoNome: string } | null> {
+  const servosLider = (
+    await db.servo.findMany({ where: { pessoaId, status: "ATIVO", missaoId: { not: missaoDestinoId } }, select: { setor: true, missaoId: true } })
+  ).filter((s) => ehSetorLideres(s.setor));
+  if (!servosLider.length) return null;
+  const sel = { id: true, nome: true, tipo: true, anoCalendario: true, mes: true } as const;
+  const destino = await db.missao.findUnique({ where: { id: missaoDestinoId }, select: sel });
+  if (!destino) return null;
+  const anterior = missaoAnteriorDoTipo(destino, await db.missao.findMany({ where: { tipo: destino.tipo }, select: sel }));
+  return anterior && servosLider.some((s) => s.missaoId === anterior.id) ? { missaoNome: anterior.nome } : null;
 }
 
 // o motivo da geladeira só vai para a tela de SUPER e ADMIN; os demais veem a mensagem do diretor espiritual
@@ -47,6 +72,20 @@ async function conflitoDeMissoes(pessoaId: number, missaoDestinoId: number): Pro
     }
   }
   return null;
+}
+
+// quem foi LÍDER (ATIVO) na missão do mesmo tipo logo antes desta: para o alerta na triagem da Inscrição de servos
+export async function lideresDaMissaoAnterior(missaoId: number) {
+  const sel = { id: true, nome: true, tipo: true, anoCalendario: true, mes: true } as const;
+  const destino = await db.missao.findUnique({ where: { id: missaoId }, select: sel });
+  if (!destino) return null;
+  const anterior = missaoAnteriorDoTipo(destino, await db.missao.findMany({ where: { tipo: destino.tipo }, select: sel }));
+  if (!anterior) return null;
+  const servos = await db.servo.findMany({
+    where: { missaoId: anterior.id, status: "ATIVO" },
+    select: { setor: true, pessoa: { select: { id: true, nome: true, cpf: true } } },
+  });
+  return { missaoNome: anterior.nome, pessoas: servos.filter((s) => ehSetorLideres(s.setor)).map((s) => s.pessoa) };
 }
 
 export function gerarCodigo6Digitos(): string {

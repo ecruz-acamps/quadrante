@@ -427,6 +427,7 @@ export async function adicionarServoRapido(formData: FormData) {
           distancia: conflito.distancia,
           aviso: conflito.aviso,
           geladeira: semMotivoSePreciso(conflito, usuario.role).geladeira,
+          liderAnterior: conflito.liderAnterior,
         },
       };
     }
@@ -547,6 +548,7 @@ export async function criarServo(_prevState: unknown, formData: FormData) {
             distancia: conflito.distancia,
           aviso: conflito.aviso,
           geladeira: semMotivoSePreciso(conflito, usuario.role).geladeira,
+          liderAnterior: conflito.liderAnterior,
           },
         };
       }
@@ -600,6 +602,7 @@ export async function atualizarServo(_prevState: unknown, formData: FormData) {
             distancia: conflito.distancia,
           aviso: conflito.aviso,
           geladeira: semMotivoSePreciso(conflito, usuario.role).geladeira,
+          liderAnterior: conflito.liderAnterior,
           },
         };
       }
@@ -718,9 +721,10 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
   if (conflito?.geladeira) motivos.push(`está NA GELADEIRA até ${dataBR(conflito.geladeira.ate)} (motivo: ${conflito.geladeira.motivo})`);
   if (conflito?.aviso) motivos.push(`tem o aviso "${conflito.aviso}"`);
   else if (conflito?.missaoConflitoNome) motivos.push(`já é servo ativo em "${missaoOrigemNome}"`);
+  if (conflito?.liderAnterior) motivos.push(`foi LÍDER em "${conflito.liderAnterior.missaoNome}" (precisa da liberação do padre)`);
   await alertar(
     "liberacao",
-    `${conflito?.geladeira ? "🧊 " : ""}Liberação de servo pendente: ${pessoa.nome}`,
+    `${conflito?.geladeira ? "🧊 " : ""}${conflito?.liderAnterior ? "⛪ " : ""}Liberação de servo pendente: ${pessoa.nome}`,
     `${pessoa.nome} ${motivos.join(" e ") || "precisa de liberação"} e está sendo cadastrado em "${missaoDestino.nome}" por ${usuario.nome}. Para APROVAR, informe o código de liberação. Para negar, ignore.`,
     [
       { name: "Código de liberação", value: `**${codigo}**` },

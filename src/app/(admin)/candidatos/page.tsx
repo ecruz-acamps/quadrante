@@ -6,6 +6,7 @@ import { ligarConjuges } from "@/lib/servirConjuge";
 import { listarPerguntasAtivas } from "@/lib/servirPerguntasDb";
 import { lerRespostas, naoFezAcampamento, type RespostaSalva } from "@/lib/servirRespostas";
 import { geladeirasAtivas } from "@/lib/geladeira";
+import { lideresDaMissaoAnterior } from "@/lib/conflitoServo";
 import { podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 import LinhaCandidato from "./LinhaCandidato";
 import ServirConfig from "../configuracoes/ServirConfig";
@@ -35,12 +36,19 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
     ? await db.pessoa.findMany({ where: { id: { in: [...geladeiras.keys()] } }, select: { id: true, nome: true, cpf: true } })
     : [];
   const veMotivo = podeVerMotivoGeladeira(usuario.role);
-  const geladeiraDo = (c: { cpf: string; nome: string }) => {
+  const mesmaPessoa = (c: { cpf: string; nome: string }) => (x: { nome: string; cpf: string | null }) => {
     const cpf = c.cpf.replace(/\D/g, "");
-    const p = pessoasGel.find((x) => (cpf.length === 11 && (x.cpf ?? "").replace(/\D/g, "") === cpf) || x.nome.trim().toLowerCase() === c.nome.trim().toLowerCase());
+    return (cpf.length === 11 && (x.cpf ?? "").replace(/\D/g, "") === cpf) || x.nome.trim().toLowerCase() === c.nome.trim().toLowerCase();
+  };
+  const geladeiraDo = (c: { cpf: string; nome: string }) => {
+    const p = pessoasGel.find(mesmaPessoa(c));
     const g = p && geladeiras.get(p.id);
     return g ? { ate: g.ate, motivo: veMotivo ? g.motivo : null } : null;
   };
+  // candidatos que foram LÍDER na missão anterior do mesmo tipo: aprovar pede a liberação do padre
+  const lideresAnt = await lideresDaMissaoAnterior(missao.id);
+  const liderAnteriorDo = (c: { cpf: string; nome: string }) =>
+    lideresAnt && lideresAnt.pessoas.some(mesmaPessoa(c)) ? lideresAnt.missaoNome : null;
 
   const status = sp.status ?? "PENDENTE";
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -162,6 +170,7 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
                 criadoEm: c.criadoEm.toISOString(),
                 respostas,
                 geladeira: geladeiraDo(c),
+                liderAnterior: liderAnteriorDo(c),
                 conjuge: par ? { id: par.id, nome: par.nome } : null,
               }}
             />

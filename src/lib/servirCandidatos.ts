@@ -107,7 +107,7 @@ export async function historicoDaPessoa(db: PrismaClient, pessoaId: number) {
 export type ResultadoAprovar =
   | { ok: true; servoId: number }
   | { ok: false; erro: string }
-  | { ok: false; conflito: { missaoConflitoNome: string; distancia: number; aviso?: string; geladeira?: { ate: string; motivo: string | null } } };
+  | { ok: false; conflito: { missaoConflitoNome: string; distancia: number; aviso?: string; geladeira?: { ate: string; motivo: string | null }; liderAnterior?: { missaoNome: string } } };
 
 export async function aprovarCandidato(
   db: PrismaClient,
@@ -138,7 +138,7 @@ export async function aprovarCandidato(
       if (o.codigoLiberacao) return { ok: false, erro: "Código de liberação inválido ou expirado." };
       return {
         ok: false,
-        conflito: { missaoConflitoNome: conflito.missaoConflitoNome, distancia: conflito.distancia, aviso: conflito.aviso, geladeira: conflito.geladeira },
+        conflito: { missaoConflitoNome: conflito.missaoConflitoNome, distancia: conflito.distancia, aviso: conflito.aviso, geladeira: conflito.geladeira, liderAnterior: conflito.liderAnterior },
       };
     }
     // só preenche o que está vazio no cadastro existente

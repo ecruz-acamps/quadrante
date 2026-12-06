@@ -1,4 +1,5 @@
 import { textoGeladeira } from "./geladeiraRegras";
+import { textoLiderAnterior } from "./liderAnterior";
 
 // Mensagens padrão do chamado de servo. Módulo puro: depois o envio pelo WhatsApp usa as mesmas mensagens.
 
@@ -51,9 +52,11 @@ export function descreverConflito(c: {
   distancia: number;
   aviso?: string;
   geladeira?: { ate: string; motivo: string | null };
+  liderAnterior?: { missaoNome: string };
 }): string {
   const partes: string[] = [];
   if (c.geladeira) partes.push(`🧊 ${textoGeladeira(c.geladeira)}`);
+  if (c.liderAnterior) partes.push(`⛪ ${textoLiderAnterior(c.liderAnterior.missaoNome)}`);
   if (c.aviso) partes.push(`ATENÇÃO: ${c.aviso}. Precisa de liberação da coordenação.`);
   else if (c.missaoConflitoNome) partes.push(`Já é servo ativo em ${c.missaoConflitoNome}, a ${c.distancia} mês(es) de distância.`);
   return partes.join(" ");
