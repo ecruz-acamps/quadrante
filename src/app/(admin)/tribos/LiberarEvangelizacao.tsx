@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { liberarEvangelizacaoAction, reenviarPrefichasAction } from "./actionsLiberacao";
-import { resumoRelatorio, type RelatorioPrefichas } from "@/lib/prefichasDados";
+import { resumoRelatorio, separarNaoEncontrados, type RelatorioPrefichas } from "@/lib/prefichasDados";
 
 type Props = {
   missaoId: number;
@@ -63,6 +63,7 @@ export default function LiberarEvangelizacao({ missaoId, liberadaEm, liberadaPor
 
   const quando = liberadaEm ? dataHora(liberadaEm) : null;
   const rel = prefichas?.relatorio ?? null;
+  const nao = rel ? separarNaoEncontrados(rel) : null;
 
   return (
     <div className={`card p-4 mb-6 flex flex-wrap items-center gap-3 text-sm ${liberadaEm ? "border border-green-700/30" : ""}`}>
@@ -97,7 +98,15 @@ export default function LiberarEvangelizacao({ missaoId, liberadaEm, liberadaPor
               </div>
               {rel && (
                 <>
-                  <Lista titulo="CPF não encontrado nas pré-fichas" itens={rel.naoEncontrados.map((x) => `${x.nome} (${x.cpf})`)} />
+                  <Lista
+                    titulo="CPF não bate com a pré-ficha (corrija o CPF na ficha e clique em Reenviar)"
+                    itens={nao?.talvez ?? []}
+                  />
+                  <Lista
+                    titulo="Sem pré-ficha (registrados no acampamento lá; se preencherem uma pré-ficha, ela avisa que já fizeram)"
+                    itens={nao?.semPreficha ?? []}
+                  />
+                  <Lista titulo="CPF não encontrado nas pré-fichas" itens={nao?.antigos ?? []} />
                   <Lista titulo="Sem CPF válido na ficha" itens={rel.cpfInvalido.map((x) => x.nome)} />
                   <Lista titulo="Tribo que não existe nas pré-fichas (ficou sem tribo lá)" itens={rel.tribosDesconhecidas} />
                   <Lista titulo="Voltaram para a fila (saíram das fichas)" itens={rel.voltaramParaFila.map((x) => x.nome)} />
