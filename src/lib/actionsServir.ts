@@ -10,6 +10,8 @@ import { alertar, notificarQuadrante } from "./notificacoes";
 import { geladeiraPorCpfOuNome } from "./geladeira";
 import { dataBR } from "./geladeiraRegras";
 import { semMotivoSePreciso } from "./conflitoServo";
+import { posEncontrosPendentes } from "./posEncontros";
+import { mensagemPosEncontrosPublica } from "./posEncontrosRegras";
 import { TIPOS_PERGUNTA, validarFixos, validarRespostas, type EntradaResposta, type TipoPergunta } from "./servirRespostas";
 import {
   atualizarPergunta, criarPergunta, definirPerguntaAtiva, garantirPerguntasIniciais,
@@ -58,6 +60,10 @@ export async function enviarCandidatura(_prev: unknown, formData: FormData) {
   if (!respostas.ok) for (const [id, msg] of Object.entries(respostas.erros)) erros[`p_${id}`] = msg;
   if (formData.get("lgpd") !== "on") erros.lgpd = "É preciso aceitar para enviar.";
   if (Object.keys(erros).length || !fixos.ok || !respostas.ok) return { erros };
+
+  // fez o acampamento numa missão que ainda não foi encerrada (pós-encontros em andamento): não pode se inscrever
+  const pos = await posEncontrosPendentes({ nome: fixos.dados.nome, cpf: fixos.dados.cpf });
+  if (pos) return { error: mensagemPosEncontrosPublica(pos.missaoNome) };
 
   await registrarCandidato(db, { missaoId, fixos: fixos.dados, respostas: respostas.respostas });
   // alguém da geladeira se inscreveu: avisa no Discord (canal Liberação de servos), sem atrasar a resposta

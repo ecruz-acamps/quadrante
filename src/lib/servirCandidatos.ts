@@ -2,6 +2,8 @@ import { AVISO_NAO_FEZ_ACAMPAMENTO, lerRespostas, naoFezAcampamento } from "./se
 import type { PrismaClient } from "@prisma/client";
 import { cpfReal, soDigitos } from "./cpf";
 import { checarConflitoServo } from "./conflitoServo";
+import { posEncontrosPendentes, posEncontrosPendentesDaPessoa } from "./posEncontros";
+import { mensagemPosEncontros } from "./posEncontrosRegras";
 import { geladeiraPorCpfOuNome } from "./geladeira";
 import { validarELiberarCodigo } from "./liberacaoConflito";
 import type { DadosFixos, RespostaSalva } from "./servirRespostas";
@@ -123,6 +125,9 @@ export async function aprovarCandidato(
   if (!setor) return { ok: false, erro: "Escolha o setor." };
 
   let pessoaId = o.pessoaId;
+  // trava dos pós-encontros (pelo CPF/nome da inscrição e pelo cadastro escolhido)
+  const pos = (await posEncontrosPendentes({ nome: c.nome, cpf: c.cpf })) ?? (pessoaId !== null ? await posEncontrosPendentesDaPessoa(pessoaId) : null);
+  if (pos) return { ok: false, erro: mensagemPosEncontros(pos.missaoNome) };
   // aprovar como pessoa nova não pode escapar da geladeira: com o mesmo CPF ou nome, tem que escolher o cadastro existente
   if (pessoaId === null && (await geladeiraPorCpfOuNome(c.cpf, c.nome))) {
     return { ok: false, erro: "Esta pessoa está na geladeira. Escolha o cadastro dela em “pessoas parecidas” (vai pedir o código de liberação)." };

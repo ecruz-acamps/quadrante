@@ -59,7 +59,7 @@ export default function AdminShell({
   userNome: string;
   missaoNome: string | null;
   mostrarSeletor: boolean;
-  missoes: { id: number; nome: string; tipo: string }[];
+  missoes: { id: number; nome: string; tipo: string; ordem?: number | null }[];
   missaoId: number | null;
   selecionarMissaoAction: (formData: FormData) => void;
   logoutAction: () => void;

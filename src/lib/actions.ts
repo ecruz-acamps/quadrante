@@ -31,6 +31,8 @@ import { FUNCOES, PAGAMENTOS, HORARIOS_CERCO, CAMISETAS } from "./constants";
 import { reservarHorarioCerco } from "./cercoReserva";
 import { edicaoDe } from "./missoes";
 import { gerarCodigo6Digitos, checarConflitoServo, semMotivoSePreciso } from "./conflitoServo";
+import { posEncontrosPendentes, posEncontrosPendentesDaPessoa } from "./posEncontros";
+import { mensagemPosEncontros } from "./posEncontrosRegras";
 import { geladeirasAtivas } from "./geladeira";
 import { dataBR, MENSAGEM_DIRETOR, podeVerMotivoGeladeira, textoGeladeira } from "./geladeiraRegras";
 import { validarELiberarCodigo } from "./liberacaoConflito";
@@ -413,6 +415,10 @@ export async function adicionarServoRapido(formData: FormData) {
     return { error: "Selecione uma pessoa ou digite um nome." };
   }
 
+  // trava dos pós-encontros: neocampista de missão ainda não encerrada não serve (sem código de liberação)
+  const pos = await posEncontrosPendentesDaPessoa(pessoaId);
+  if (pos) return { error: mensagemPosEncontros(pos.missaoNome) };
+
   const conflito = await checarConflitoServo(pessoaId, missaoId);
   if (conflito) {
     const codigo = String(formData.get("codigoLiberacao") || "") || null;
@@ -497,7 +503,7 @@ export async function chamarEvangelizacao(missaoOrigemId: number, missaoDestinoI
       continue;
     }
 
-    const conflito = await checarConflitoServo(pessoa.id, missaoDestinoId);
+    const conflito = (await posEncontrosPendentesDaPessoa(pessoa.id)) ?? (await checarConflitoServo(pessoa.id, missaoDestinoId));
     if (conflito) {
       comConflito++;
       continue;
@@ -525,6 +531,8 @@ export async function criarServo(_prevState: unknown, formData: FormData) {
   const nome = normalizarNome(String(formData.get("nome")));
 
   if (status === "ATIVO") {
+    const pos = await posEncontrosPendentes({ nome, cpf: s("cpf") });
+    if (pos) return { error: mensagemPosEncontros(pos.missaoNome) };
     const candidatos = await db.pessoa.findMany({ where: { nome } });
     let conflitoEncontrado: { pessoaId: number; conflito: NonNullable<Awaited<ReturnType<typeof checarConflitoServo>>> } | null = null;
     for (const candidato of candidatos) {
@@ -588,6 +596,8 @@ export async function atualizarServo(_prevState: unknown, formData: FormData) {
   };
 
   if (status === "ATIVO" && servo.status !== "ATIVO") {
+    const pos = await posEncontrosPendentesDaPessoa(servo.pessoaId);
+    if (pos) return { error: mensagemPosEncontros(pos.missaoNome) };
     const conflito = await checarConflitoServo(servo.pessoaId, servo.missaoId);
     if (conflito) {
       const codigo = s("codigoLiberacao");

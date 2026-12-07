@@ -24,6 +24,9 @@ model Missao {
   nome          String
   tipo          String // MIRIM | FAC | JUVENIL | SENIOR | CASAIS
   ano           Int
+  ordem         Int? // posição escolhida à mão em Missões (↑ ↓); null = ordem automática (ver ordenarMissoes)
+  encerradaEm   DateTime? // "Encerrar missão" (Início): os 5 pós-encontros concluídos; antes disso os neocampistas não servem
+  encerradaPor  String?
   cercoSlug     String @unique
   valorInterna  Float  @default(160)
   valorExterna  Float  @default(80)

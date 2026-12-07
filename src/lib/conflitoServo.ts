@@ -31,17 +31,19 @@ export async function checarConflitoServo(pessoaId: number, missaoDestinoId: num
   };
 }
 
-// foi servo ATIVO no setor LÍDERES na missão do mesmo tipo logo antes do destino?
+// foi servo ATIVO no setor LÍDERES na missão do mesmo tipo logo antes do destino, e ela ainda não foi encerrada?
 async function liderNaMissaoAnterior(pessoaId: number, missaoDestinoId: number): Promise<{ missaoNome: string } | null> {
   const servosLider = (
     await db.servo.findMany({ where: { pessoaId, status: "ATIVO", missaoId: { not: missaoDestinoId } }, select: { setor: true, missaoId: true } })
   ).filter((s) => ehSetorLideres(s.setor));
   if (!servosLider.length) return null;
-  const sel = { id: true, nome: true, tipo: true, anoCalendario: true, mes: true } as const;
+  const sel = { id: true, nome: true, tipo: true, anoCalendario: true, mes: true, encerradaEm: true } as const;
   const destino = await db.missao.findUnique({ where: { id: missaoDestinoId }, select: sel });
   if (!destino) return null;
   const anterior = missaoAnteriorDoTipo(destino, await db.missao.findMany({ where: { tipo: destino.tipo }, select: sel }));
-  return anterior && servosLider.some((s) => s.missaoId === anterior.id) ? { missaoNome: anterior.nome } : null;
+  // missão anterior já encerrada (Início › Encerrar missão): os líderes dela estão liberados
+  if (!anterior || anterior.encerradaEm) return null;
+  return servosLider.some((s) => s.missaoId === anterior.id) ? { missaoNome: anterior.nome } : null;
 }
 
 // o motivo da geladeira só vai para a tela de SUPER e ADMIN; os demais veem a mensagem do diretor espiritual
@@ -76,11 +78,11 @@ async function conflitoDeMissoes(pessoaId: number, missaoDestinoId: number): Pro
 
 // quem foi LÍDER (ATIVO) na missão do mesmo tipo logo antes desta: para o alerta na triagem da Inscrição de servos
 export async function lideresDaMissaoAnterior(missaoId: number) {
-  const sel = { id: true, nome: true, tipo: true, anoCalendario: true, mes: true } as const;
+  const sel = { id: true, nome: true, tipo: true, anoCalendario: true, mes: true, encerradaEm: true } as const;
   const destino = await db.missao.findUnique({ where: { id: missaoId }, select: sel });
   if (!destino) return null;
   const anterior = missaoAnteriorDoTipo(destino, await db.missao.findMany({ where: { tipo: destino.tipo }, select: sel }));
-  if (!anterior) return null;
+  if (!anterior || anterior.encerradaEm) return null;
   const servos = await db.servo.findMany({
     where: { missaoId: anterior.id, status: "ATIVO" },
     select: { setor: true, pessoa: { select: { id: true, nome: true, cpf: true } } },
