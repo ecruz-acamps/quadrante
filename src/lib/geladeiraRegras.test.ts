@@ -30,12 +30,14 @@ test("quem coloca, quem tira e quem vê o motivo", () => {
 
 test("validação: data escolhida (hoje até 10 anos) e motivo", () => {
   const hoje = "2026-12-04";
-  assert.deepEqual(validarGeladeira({ ate: "2027-06-30", motivo: "  faltou   à formação " }, hoje), { ate: "2027-06-30", motivo: "faltou à formação" });
-  assert.deepEqual(validarGeladeira({ ate: "2026-12-04", motivo: "abc" }, hoje), { ate: "2026-12-04", motivo: "abc" });
+  assert.deepEqual(validarGeladeira({ ate: "2027-06-30", motivo: "  faltou   à formação ", solicitadoPor: "  Padre   João " }, hoje), {
+    ate: "2027-06-30", motivo: "faltou à formação", solicitadoPor: "Padre João",
+  });
+  assert.deepEqual(validarGeladeira({ ate: "2026-12-04", motivo: "abc", solicitadoPor: "Ana" }, hoje), { ate: "2026-12-04", motivo: "abc", solicitadoPor: "Ana" });
   for (const ruim of [
     { ate: "2026-12-03", motivo: "abc" }, { ate: "", motivo: "abc" }, { ate: "30/06/2027", motivo: "abc" },
     { ate: "2037-12-05", motivo: "abc" }, { ate: "2027-06-30", motivo: " a " },
-  ]) assert.ok("erro" in validarGeladeira(ruim, hoje), JSON.stringify(ruim));
+  ].map((x) => ({ ...x, solicitadoPor: "Padre João" }))) assert.ok("erro" in validarGeladeira(ruim, hoje), JSON.stringify(ruim));
 });
 
 test("texto do bloqueio: motivo para quem pode ver; diretor espiritual para os demais", () => {

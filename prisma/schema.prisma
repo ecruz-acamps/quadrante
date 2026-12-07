@@ -435,6 +435,7 @@ model GeladeiraPessoa {
   pessoaId    Int
   ate         String // AAAA-MM-DD (último dia na geladeira)
   motivo      String
+  solicitadoPor String? // quem pediu para colocar na geladeira (escrito por quem coloca; vazio nos registros antigos)
   colocadaEm  DateTime  @default(now())
   colocadaPor String
   retiradaEm  DateTime?

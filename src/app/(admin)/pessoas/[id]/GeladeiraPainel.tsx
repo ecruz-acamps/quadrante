@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { colocarNaGeladeira, tirarDaGeladeira } from "@/lib/actionsGeladeira";
 import { MENSAGEM_DIRETOR, dataBR } from "@/lib/geladeiraRegras";
 
-type Registro = { id: number; ate: string; motivo: string; colocadaPor: string; colocadaEm: string; retiradaEm: string | null; retiradaPor: string | null };
+type Registro = { id: number; ate: string; motivo: string; solicitadoPor: string | null; colocadaPor: string; colocadaEm: string; retiradaEm: string | null; retiradaPor: string | null };
 
 export default function GeladeiraPainel({
   pessoaId,
@@ -18,7 +18,7 @@ export default function GeladeiraPainel({
 }: {
   pessoaId: number;
   nome: string;
-  ativa: { id: number; ate: string; motivo: string | null; colocadaPor: string | null } | null;
+  ativa: { id: number; ate: string; motivo: string | null; solicitadoPor: string | null; colocadaPor: string | null } | null;
   historico: Registro[] | null; // só SUPER e ADMIN
   podeColocar: boolean;
   podeTirar: boolean;
@@ -28,18 +28,20 @@ export default function GeladeiraPainel({
   const [aberto, setAberto] = useState(false);
   const [ate, setAte] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [solicitadoPor, setSolicitadoPor] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
 
   async function colocar() {
     setErro("");
     setEnviando(true);
-    const r = await colocarNaGeladeira(pessoaId, ate, motivo).catch(() => ({ erro: "Falha na conexão. Tente de novo." }));
+    const r = await colocarNaGeladeira(pessoaId, ate, motivo, solicitadoPor).catch(() => ({ erro: "Falha na conexão. Tente de novo." }));
     setEnviando(false);
     if ("erro" in r) return setErro(r.erro);
     setAberto(false);
     setAte("");
     setMotivo("");
+    setSolicitadoPor("");
     router.refresh();
   }
 
@@ -63,6 +65,7 @@ export default function GeladeiraPainel({
                 {ativa.motivo ? (
                   <>
                     Motivo: {ativa.motivo}
+                    {ativa.solicitadoPor && <span className="text-[var(--ink-soft)]/70"> · solicitado por {ativa.solicitadoPor}</span>}
                     {ativa.colocadaPor && <span className="text-[var(--ink-soft)]/70"> · colocada por {ativa.colocadaPor}</span>}
                   </>
                 ) : (
@@ -102,7 +105,8 @@ export default function GeladeiraPainel({
           <ul className="mt-2 space-y-1">
             {historico.map((h) => (
               <li key={h.id}>
-                Até {dataBR(h.ate)} · {h.motivo} · colocada por {h.colocadaPor} em {new Date(h.colocadaEm).toLocaleDateString("pt-BR")}
+                Até {dataBR(h.ate)} · {h.motivo}
+                {h.solicitadoPor ? ` · solicitado por ${h.solicitadoPor}` : ""} · colocada por {h.colocadaPor} em {new Date(h.colocadaEm).toLocaleDateString("pt-BR")}
                 {h.retiradaEm
                   ? ` · tirada por ${h.retiradaPor} em ${new Date(h.retiradaEm).toLocaleDateString("pt-BR")}`
                   : h.ate < hoje
@@ -143,6 +147,16 @@ export default function GeladeiraPainel({
                 placeholder="Só SUPER e ADMIN veem o motivo. Os demais veem: consulte o diretor espiritual."
               />
             </label>
+            <label className="block text-sm">
+              Quem solicitou a inclusão
+              <input
+                value={solicitadoPor}
+                onChange={(e) => setSolicitadoPor(e.target.value)}
+                maxLength={150}
+                className="input mt-1"
+                placeholder="Ex.: Padre João, coordenação da missão"
+              />
+            </label>
             <p className="text-xs text-[var(--ink-soft)]/80">
               Até essa data, adicionar {nome} como servo em qualquer missão pede o código de liberação do Discord. Só o SUPER
               tira da geladeira antes do prazo.
@@ -156,7 +170,7 @@ export default function GeladeiraPainel({
               <button type="button" onClick={() => setAberto(false)} disabled={enviando} className="btn-link text-sm">
                 Cancelar
               </button>
-              <button type="button" onClick={colocar} disabled={enviando || !ate || motivo.trim().length < 3} className="btn-primary px-4 py-1.5 text-sm">
+              <button type="button" onClick={colocar} disabled={enviando || !ate || motivo.trim().length < 3 || solicitadoPor.trim().length < 3} className="btn-primary px-4 py-1.5 text-sm">
                 {enviando ? "Salvando..." : "Confirmar"}
               </button>
             </div>
