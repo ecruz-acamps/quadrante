@@ -59,7 +59,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const missao = await getMissaoAtiva();
   const isSuper = user.role === "SUPER";
   const missoes = isSuper
-    ? await db.missao.findMany({ orderBy: { id: "desc" } })
+    ? await db.missao.findMany()
     : await getMissoesPermitidas(user.id);
   const mostrarSeletor = missoes.length > 1;
   // só o SUPER atualiza o sistema; o selo some quando a versão nova entra no ar

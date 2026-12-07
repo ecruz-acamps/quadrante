@@ -72,7 +72,7 @@ Itens do menu lateral do painel administrativo:
 | **Pessoas** | Cadastro único de pessoas e histórico de missões de cada uma. |
 | **Estatísticas** | Números gerais e comparativos entre edições. |
 | **Possíveis Duplicatas** | Detecta pessoas cadastradas duas vezes; permite ignorar falsos positivos. |
-| **Missões** | Cria e edita acampamentos (tipo, ano, valores, link do Cerco, mês). |
+| **Missões** | Cria e edita acampamentos (tipo, ano, valores, link do Cerco, mês). A lista começa na **ordem automática** (por tipo e da edição mais nova para a mais antiga; sem número no nome vai para o fim) e pode ser arrumada à mão com ⤒ ↑ ↓ ⤓; a mesma ordem vale para **Trocar missão**. Missões criadas depois aparecem no topo; **Voltar para a ordem automática** desfaz. |
 | **Usuários** | Contas do sistema e quais missões cada uma enxerga. |
 | **Configurações** | Liga/desliga o Cerco público, configura os **canais do Discord** que recebem os alertas e concentra os **backups** (download do banco e conexão com o **OneDrive**, que guarda as fichas preenchidas e o backup diário). |
 

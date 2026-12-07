@@ -5,18 +5,39 @@ import { requireRole } from "@/lib/auth";
 import ExcluirMissaoButton from "./ExcluirMissaoButton";
 import { missaoNaIntegracao, prefichasConfigurada } from "@/lib/prefichas";
 import { sincronizarMissaoAction } from "./actionsPrefichas";
+import { moverMissaoAction, ordemAutomaticaAction } from "./actionsOrdem";
+import { ordenarMissoes } from "@/lib/missoes";
+
+const BOTOES_ORDEM = [
+  ["topo", "⤒", "Mover para o topo"],
+  ["cima", "↑", "Subir uma posição"],
+  ["baixo", "↓", "Descer uma posição"],
+  ["fim", "⤓", "Mover para o fim"],
+] as const;
 
 export default async function MissoesPage() {
   await requireRole("SUPER");
-  const missoes = await db.missao.findMany({
-    orderBy: { id: "desc" },
-    include: { _count: { select: { servos: true, neocampistas: true } } },
-  });
+  const missoes = ordenarMissoes(
+    await db.missao.findMany({ include: { _count: { select: { servos: true, neocampistas: true } } } }),
+  );
+  const ordemManual = missoes.some((m) => m.ordem != null);
   const integrada = prefichasConfigurada();
 
   return (
     <div className="max-w-3xl">
-      <h1 className="page-title mb-6">Missões</h1>
+      <h1 className="page-title mb-2">Missões</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-[var(--ink-soft)]/80">
+        <span className="flex-1 min-w-[16rem]">
+          {ordemManual
+            ? "Ordem escolhida à mão (vale também para Trocar missão). Missões novas aparecem no topo."
+            : "Ordem automática: por tipo e da edição mais nova para a mais antiga. Use ⤒ ↑ ↓ ⤓ para arrumar à mão."}
+        </span>
+        {ordemManual && (
+          <form action={ordemAutomaticaAction}>
+            <button className="btn-link text-sm">Voltar para a ordem automática</button>
+          </form>
+        )}
+      </div>
 
       <div className="card divide-y divide-[var(--line)] mb-8">
         {missoes.map((m) => (
@@ -49,6 +70,21 @@ export default async function MissoesPage() {
               )}
             </div>
             <div className="flex items-center gap-3">
+              <div className="flex flex-col sm:flex-row gap-0.5" aria-label={`Ordem de ${m.nome}`}>
+                {BOTOES_ORDEM.map(([mov, simbolo, titulo]) => (
+                  <form key={mov} action={moverMissaoAction}>
+                    <input type="hidden" name="id" value={m.id} />
+                    <input type="hidden" name="mov" value={mov} />
+                    <button
+                      title={titulo}
+                      aria-label={`${titulo}: ${m.nome}`}
+                      className="h-7 w-7 rounded border border-[var(--line)] text-sm leading-none text-[var(--ink)] hover:bg-[var(--sky)]/10"
+                    >
+                      {simbolo}
+                    </button>
+                  </form>
+                ))}
+              </div>
               <form action={selecionarMissao}>
                 <input type="hidden" name="id" value={m.id} />
                 <button className="text-sm btn-primary px-3 py-1">Ativar</button>
