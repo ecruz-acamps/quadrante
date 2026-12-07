@@ -18,7 +18,7 @@ export async function encerrarMissao(missaoId: number): Promise<Resultado> {
   if (!m) return { erro: "Missão não encontrada." };
   if (m.encerradaEm) return { erro: "Esta missão já está encerrada." };
   await db.missao.update({ where: { id: missaoId }, data: { encerradaEm: new Date(), encerradaPor: usuario.nome } });
-  await alertar("quadrante", `🏁 Missão encerrada: ${m.nome}`, `Encerrada por ${usuario.nome}: pós-encontros concluídos, os neocampistas já podem servir.`);
+  await alertar("quadrante", `🏁 Missão encerrada: ${m.nome}`, `Encerrada por ${usuario.nome}: pós-encontros concluídos, os neocampistas e os líderes já podem servir.`);
   revalidatePath("/");
   return { ok: true };
 }

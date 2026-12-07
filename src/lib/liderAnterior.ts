@@ -24,4 +24,4 @@ export function missaoAnteriorDoTipo<T extends MissaoOrdem>(destino: MissaoOrdem
 }
 
 export const textoLiderAnterior = (missaoNome: string) =>
-  `Foi LÍDER em ${missaoNome}: para servir nesta missão precisa da liberação do padre.`;
+  `Foi LÍDER em ${missaoNome}: para servir nesta missão precisa da liberação do padre (ou que ${missaoNome} seja encerrada).`;

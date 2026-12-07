@@ -241,3 +241,16 @@ test("trava dos pós-encontros: neocampista de missão não encerrada não é ap
   const ok = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: null, codigoLiberacao: null });
   assert.equal(ok.ok, true);
 });
+
+test("líder da missão anterior: precisa do padre enquanto ela não é encerrada; encerrada libera", async () => {
+  const anterior = await novaMissao();
+  const destino = await novaMissao(); // a seguinte do mesmo tipo
+  const p = await db.pessoa.create({ data: { nome: "Lia Lider" } });
+  await db.servo.create({ data: { missaoId: anterior.id, pessoaId: p.id, setor: "LÍDERES" } });
+  const { checarConflitoServo, lideresDaMissaoAnterior } = await import("./conflitoServo");
+  assert.deepEqual((await checarConflitoServo(p.id, destino.id))?.liderAnterior, { missaoNome: anterior.nome });
+  assert.equal((await lideresDaMissaoAnterior(destino.id))?.pessoas.length, 1);
+  await db.missao.update({ where: { id: anterior.id }, data: { encerradaEm: new Date(), encerradaPor: "teste" } });
+  assert.equal(await checarConflitoServo(p.id, destino.id), null);
+  assert.equal(await lideresDaMissaoAnterior(destino.id), null);
+});

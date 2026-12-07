@@ -23,7 +23,7 @@ export default function EncerrarMissao({ missaoId, missaoNome, neocampistas, enc
   async function executar(acao: "encerrar" | "reabrir") {
     const pergunta =
       acao === "encerrar"
-        ? `Encerrar ${missaoNome}?\n\nConfirme que os 5 pós-encontros foram concluídos. ${neocampistas === 1 ? "O neocampista desta missão passa" : `Os ${neocampistas} neocampistas desta missão passam`} a poder servir em outros acampamentos.`
+        ? `Encerrar ${missaoNome}?\n\nConfirme que os 5 pós-encontros foram concluídos. ${neocampistas === 1 ? "O neocampista desta missão passa" : `Os ${neocampistas} neocampistas desta missão passam`} a poder servir em outros acampamentos, e os líderes desta missão deixam de precisar da liberação do padre.`
         : `Reabrir ${missaoNome}?\n\nOs neocampistas desta missão voltam a não poder servir até a missão ser encerrada de novo.`;
     if (!window.confirm(pergunta)) return;
     setErro("");
@@ -43,13 +43,14 @@ export default function EncerrarMissao({ missaoId, missaoNome, neocampistas, enc
         {encerradaEm ? (
           <span className="text-green-800">
             ✓ <strong>Missão encerrada</strong> em {new Date(encerradaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
-            {encerradaPor ? ` por ${encerradaPor}` : ""}: pós-encontros concluídos, os neocampistas já podem servir.
+            {encerradaPor ? ` por ${encerradaPor}` : ""}: pós-encontros concluídos, os neocampistas e os líderes já podem servir.
           </span>
         ) : (
           <>
             <strong>Pós-encontros em andamento.</strong>{" "}
             {neocampistas === 1 ? "O neocampista desta missão só pode" : `Os ${neocampistas} neocampistas desta missão só podem`} servir
-            em outro acampamento depois que ela for encerrada (5 pós-encontros concluídos).
+            em outro acampamento depois que ela for encerrada (5 pós-encontros concluídos). Até lá, os líderes desta missão
+            precisam da liberação do padre para servir na próxima.
           </>
         )}
       </span>
