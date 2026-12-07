@@ -38,6 +38,7 @@ export default async function GeladeiraPage() {
                   <th className="text-left px-4 py-2">Nome</th>
                   <th className="text-left px-4 py-2">Até</th>
                   <th className="text-left px-4 py-2">Motivo</th>
+                  <th className="text-left px-4 py-2">Solicitado por</th>
                   <th className="text-left px-4 py-2">Colocada por</th>
                 </tr>
               </thead>
@@ -51,6 +52,7 @@ export default async function GeladeiraPage() {
                     </td>
                     <td className="px-4 py-2 whitespace-nowrap">{dataBR(g.ate)}</td>
                     <td className="px-4 py-2 max-w-md">{g.motivo}</td>
+                    <td className="px-4 py-2">{g.solicitadoPor ?? <span className="text-[var(--ink-soft)]/50">—</span>}</td>
                     <td className="px-4 py-2 text-xs text-[var(--ink-soft)]/80 whitespace-nowrap">
                       {g.colocadaPor}
                       <span className="block">{g.colocadaEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
@@ -72,7 +74,7 @@ export default async function GeladeiraPage() {
                 <Link href={`/pessoas/${g.pessoa.id}#geladeira`} className="underline">
                   {g.pessoa.nome}
                 </Link>{" "}
-                · até {dataBR(g.ate)} · {g.motivo} ·{" "}
+                · até {dataBR(g.ate)} · {g.motivo} ·{g.solicitadoPor ? ` solicitado por ${g.solicitadoPor} ·` : ""}{" "}
                 {g.retiradaEm ? `tirada por ${g.retiradaPor} em ${g.retiradaEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : "terminou no prazo"}
               </li>
             ))}

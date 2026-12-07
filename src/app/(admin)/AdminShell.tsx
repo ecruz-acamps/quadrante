@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { gruposDeMissoes } from "@/lib/missoes";
 import FaixaTribos from "@/app/FaixaTribos";
 import { useState } from "react";
 import Link from "next/link";
@@ -58,7 +59,7 @@ export default function AdminShell({
   userNome: string;
   missaoNome: string | null;
   mostrarSeletor: boolean;
-  missoes: { id: number; nome: string }[];
+  missoes: { id: number; nome: string; tipo: string }[];
   missaoId: number | null;
   selecionarMissaoAction: (formData: FormData) => void;
   logoutAction: () => void;
@@ -87,10 +88,14 @@ export default function AdminShell({
               defaultValue={missaoId ?? undefined}
               className="w-full rounded-lg border border-white/15 bg-white/10 px-2.5 py-2 text-xs text-[var(--paper)] transition-colors hover:bg-white/15"
             >
-              {missoes.map((m) => (
-                <option key={m.id} value={m.id} className="text-[var(--ink-soft)]">
-                  {m.nome}
-                </option>
+              {gruposDeMissoes(missoes).map((g) => (
+                <optgroup key={g.tipo} label={g.rotulo} className="text-[var(--ink-soft)]">
+                  {g.missoes.map((m) => (
+                    <option key={m.id} value={m.id} className="text-[var(--ink-soft)]">
+                      {m.nome}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             <button className="mt-2 w-full rounded-lg bg-[var(--brass)] py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink)] transition-colors hover:bg-[var(--brass-bright)]">

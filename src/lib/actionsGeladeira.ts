@@ -18,7 +18,7 @@ function revalidar(pessoaId: number) {
 }
 
 // SUPER e ADMIN colocam. O ADMIN só para quem já serviu numa missão a que ele tem acesso.
-export async function colocarNaGeladeira(pessoaId: number, ate: string, motivo: string): Promise<Resultado> {
+export async function colocarNaGeladeira(pessoaId: number, ate: string, motivo: string, solicitadoPor: string): Promise<Resultado> {
   const usuario = await requireUser();
   if (!podeColocarNaGeladeira(usuario.role)) return { erro: "Só o SUPER e o ADMIN da missão colocam na geladeira." };
   if (!Number.isSafeInteger(pessoaId) || pessoaId <= 0) return { erro: "Pessoa inválida." };
@@ -29,7 +29,7 @@ export async function colocarNaGeladeira(pessoaId: number, ate: string, motivo: 
     for (const s of pessoa.servos) if (await podeAcessarMissao(usuario, s.missaoId)) acesso = true;
     if (!acesso) return { erro: "Esta pessoa não serviu em nenhuma missão sua." };
   }
-  const v = validarGeladeira({ ate, motivo }, hojeSP());
+  const v = validarGeladeira({ ate, motivo, solicitadoPor }, hojeSP());
   if ("erro" in v) return v;
   const atual = await geladeiraDaPessoa(pessoaId);
   if (atual && usuario.role !== "SUPER") {
@@ -40,7 +40,7 @@ export async function colocarNaGeladeira(pessoaId: number, ate: string, motivo: 
     if (atual) {
       await tx.geladeiraPessoa.update({ where: { id: atual.id }, data: { retiradaEm: new Date(), retiradaPor: `${usuario.nome} (substituída)` } });
     }
-    await tx.geladeiraPessoa.create({ data: { pessoaId, ate: v.ate, motivo: v.motivo, colocadaPor: usuario.nome } });
+    await tx.geladeiraPessoa.create({ data: { pessoaId, ate: v.ate, motivo: v.motivo, solicitadoPor: v.solicitadoPor, colocadaPor: usuario.nome } });
   });
   revalidar(pessoaId);
   return { ok: true };

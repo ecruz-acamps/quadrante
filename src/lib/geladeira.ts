@@ -2,7 +2,7 @@
 import { db } from "./db";
 import { geladeiraAtiva, hojeSP } from "./geladeiraRegras";
 
-export type GeladeiraAtiva = { id: number; ate: string; motivo: string; colocadaPor: string; colocadaEm: Date };
+export type GeladeiraAtiva = { id: number; ate: string; motivo: string; solicitadoPor: string | null; colocadaPor: string; colocadaEm: Date };
 
 export async function geladeiraDaPessoa(pessoaId: number): Promise<GeladeiraAtiva | null> {
   const hoje = hojeSP();

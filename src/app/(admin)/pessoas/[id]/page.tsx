@@ -67,13 +67,14 @@ export default async function FichaPessoaPage({
         pessoaId={pessoa.id}
         nome={pessoa.nome}
         hoje={hoje}
-        ativa={ativa ? { id: ativa.id, ate: ativa.ate, motivo: veMotivo ? ativa.motivo : null, colocadaPor: veMotivo ? ativa.colocadaPor : null } : null}
+        ativa={ativa ? { id: ativa.id, ate: ativa.ate, motivo: veMotivo ? ativa.motivo : null, solicitadoPor: veMotivo ? ativa.solicitadoPor : null, colocadaPor: veMotivo ? ativa.colocadaPor : null } : null}
         historico={
           veMotivo
             ? geladeiras.map((g) => ({
                 id: g.id,
                 ate: g.ate,
                 motivo: g.motivo,
+                solicitadoPor: g.solicitadoPor,
                 colocadaPor: g.colocadaPor,
                 colocadaEm: g.colocadaEm.toISOString(),
                 retiradaEm: g.retiradaEm?.toISOString() ?? null,

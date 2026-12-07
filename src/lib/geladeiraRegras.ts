@@ -25,9 +25,9 @@ export const podeColocarNaGeladeira = podeVerMotivoGeladeira;
 export const podeTirarDaGeladeira = (role: string) => role === "SUPER";
 
 export function validarGeladeira(
-  entrada: { ate: string; motivo: string },
+  entrada: { ate: string; motivo: string; solicitadoPor: string },
   hoje: string,
-): { erro: string } | { ate: string; motivo: string } {
+): { erro: string } | { ate: string; motivo: string; solicitadoPor: string } {
   const ate = String(entrada.ate ?? "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ate) || Number.isNaN(Date.parse(`${ate}T12:00:00Z`))) return { erro: "Escolha até quando a pessoa fica na geladeira." };
   if (ate < hoje) return { erro: "A data final não pode ser no passado." };
@@ -36,7 +36,10 @@ export function validarGeladeira(
   const motivo = String(entrada.motivo ?? "").trim().replace(/\s+/g, " ");
   if (motivo.length < 3) return { erro: "Escreva o motivo." };
   if (motivo.length > 1000) return { erro: "O motivo pode ter no máximo 1000 caracteres." };
-  return { ate, motivo };
+  const solicitadoPor = String(entrada.solicitadoPor ?? "").trim().replace(/\s+/g, " ");
+  if (solicitadoPor.length < 3) return { erro: "Escreva quem solicitou a inclusão na geladeira." };
+  if (solicitadoPor.length > 150) return { erro: "Quem solicitou pode ter no máximo 150 caracteres." };
+  return { ate, motivo, solicitadoPor };
 }
 
 // texto do bloqueio: com o motivo para SUPER/ADMIN, a mensagem do diretor espiritual para os demais
