@@ -7,6 +7,7 @@ import ExcluirFichaButton from "./ExcluirFichaButton";
 import DesistiuFichaButton from "./DesistiuFichaButton";
 import VerEditarFichaButton from "./VerEditarFichaButton";
 import ArquivoFicha from "./ArquivoFicha";
+import AlertaForm from "./AlertaForm";
 import { lerPartes } from "@/lib/fichaArquivos";
 import { telefone } from "@/lib/format";
 import { linkWhatsapp } from "@/lib/chamado";
@@ -158,38 +159,11 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
       </div>
 
       <h2 className="font-bold mb-3">Adicionar alerta de parentesco/amizade</h2>
-      <form action={adicionarAlerta} className="card p-4 flex gap-3 items-end mb-6">
-        <label className="text-sm flex-1">
-          Ficha
-          <select name="origemId" required className="w-full input mt-1">
-            {fichas.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.numero} — {f.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm flex-1">
-          Não pode ficar na mesma tribo que
-          <select name="alvoId" required className="w-full input mt-1">
-            <optgroup label="Fichas (neocampistas)">
-              {fichas.map((f) => (
-                <option key={f.id} value={`ficha:${f.id}`}>
-                  {f.numero} — {f.nome}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={lideres.length ? "Líderes (servos do setor LÍDERES)" : "Líderes: nenhum servo no setor LÍDERES"}>
-              {lideres.map((l) => (
-                <option key={l.id} value={`lider:${l.id}`}>
-                  Líder: {l.pessoa.nome}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-        <button className="btn-primary px-4 py-2 text-sm">Adicionar</button>
-      </form>
+      <AlertaForm
+        acao={adicionarAlerta}
+        fichas={fichas.map((f) => ({ id: f.id, numero: f.numero, nome: f.nome }))}
+        lideres={lideres.map((l) => ({ id: l.id, nome: l.pessoa.nome }))}
+      />
 
       <div className="card overflow-hidden">
         <div className="qd-card-head">Alertas cadastrados</div>
