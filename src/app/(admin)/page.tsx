@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { HORARIOS_CERCO } from "@/lib/constants";
 import { resumoNucleos } from "@/lib/controleNucleos";
 import { IconUsers, IconClipboard, IconClock, IconAlert, IconCoin } from "./DashboardIcons";
+import EncerrarMissao from "./EncerrarMissao";
 
 export default async function Home() {
   const usuario = await requireUser();
@@ -151,6 +152,18 @@ export default async function Home() {
           /cerco/{missao.cercoSlug}
         </Link>
       </p>
+
+      {(usuario.role === "SUPER" || usuario.role === "ADMIN") && fichas > 0 && (
+        <EncerrarMissao
+          missaoId={missao.id}
+          missaoNome={missao.nome}
+          neocampistas={fichas}
+          encerradaEm={missao.encerradaEm?.toISOString() ?? null}
+          encerradaPor={missao.encerradaPor}
+          podeEncerrar
+          podeReabrir={usuario.role === "SUPER"}
+        />
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-7 gap-3 sm:gap-4">
         {kpis.map((k) => {

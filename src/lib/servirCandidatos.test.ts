@@ -224,3 +224,20 @@ test("geladeira vencida ou retirada não bloqueia", async () => {
   assert.equal(await checarConflitoServo(p1.id, mi.id), null);
   assert.equal(await checarConflitoServo(p2.id, mi.id), null);
 });
+
+test("trava dos pós-encontros: neocampista de missão não encerrada não é aprovado; encerrada libera", async () => {
+  const feita = await novaMissao(); // missão em que Dario foi neocampista (pós-encontros em andamento)
+  const destino = await novaMissao();
+  await db.neocampista.create({ data: { missaoId: feita.id, numero: 1, nucleo: "N1", nome: "DARIO POS ENCONTRO", cpf: "714.602.380-01" } });
+  await m.registrarCandidato(db, { missaoId: destino.id, fixos: fixos({ nome: "Dario Pos Encontro", cpf: "71460238001" }), respostas: [] });
+  const c = await db.candidato.findFirstOrThrow({ where: { missaoId: destino.id } });
+  const r = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: null, codigoLiberacao: null });
+  assert.equal(r.ok, false);
+  assert.match(!r.ok && "erro" in r ? r.erro : "", new RegExp(`fez o ${feita.nome} e ainda não concluiu os 5 pós-encontros`));
+  const { posEncontrosPendentes } = await import("./posEncontros");
+  assert.equal((await posEncontrosPendentes({ nome: "outra pessoa", cpf: "71460238001" }))?.missaoId, feita.id); // pelo CPF
+  await db.missao.update({ where: { id: feita.id }, data: { encerradaEm: new Date(), encerradaPor: "teste" } });
+  assert.equal(await posEncontrosPendentes({ nome: "Dario Pos Encontro", cpf: "71460238001" }), null);
+  const ok = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: null, codigoLiberacao: null });
+  assert.equal(ok.ok, true);
+});
