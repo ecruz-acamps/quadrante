@@ -441,7 +441,7 @@ npx tsx scripts/gerar-backup-teste.ts /tmp/qd "senha-de-teste-123"   # backup SI
   seletor do topo do menu lateral.
 - **Montar o quadrante:** Quadrante de Servos → **+ Novo servo**, ou **Adicionar servo** em cada setor (só pessoas já cadastradas; alguém novo entra pela
   **Inscrição de servos**). O **+ Novo servo** (pessoa nova direto no quadrante) é só para os **padres** (DIRETOR ESPIRITUAL) e o
-  **pregador** (CONDUÇÃO/PREGADOR). Para
+  **pregador** (CONDUÇÃO/PREGADOR); quem é cadastrado por ali fica marcado e **só pode ficar nesses dois setores** em qualquer missão (Editar servo, arrastar e Adicionar servo recusam outro setor; só o SUPER libera). Na atualização, quem já estava no Quadrante só como padre/pregador também fica marcado. Para
   reaproveitar a equipe anterior, use **Comparar com outra edição** e arraste os nomes para os setores.
 - **Exportar:** **Exportar Excel** no Quadrante (missão ativa); o dashboard do Cerco também exporta a escala.
 - **Usuários:** menu Usuários; perfis ADMIN só veem as missões que você liberar.
