@@ -8,14 +8,16 @@ type Props = {
   missaoId: number;
   missaoNome: string;
   neocampistas: number;
+  servos: number; // servos ATIVO: ao encerrar, todos ganham a validação de que serviram
   encerradaEm: string | null;
   encerradaPor: string | null;
   podeEncerrar: boolean;
   podeReabrir: boolean;
 };
 
-// Início: "Encerrar missão" = os 5 pós-encontros concluídos. Até lá, os neocampistas desta missão não podem servir.
-export default function EncerrarMissao({ missaoId, missaoNome, neocampistas, encerradaEm, encerradaPor, podeEncerrar, podeReabrir }: Props) {
+// Início: "Encerrar missão" = missão concluída (5 pós-encontros feitos). Até lá, os neocampistas desta missão não podem
+// servir e os servos ATIVO ainda não contam como "serviu"; ao encerrar, todos ganham essa validação.
+export default function EncerrarMissao({ missaoId, missaoNome, neocampistas, servos, encerradaEm, encerradaPor, podeEncerrar, podeReabrir }: Props) {
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
@@ -23,8 +25,8 @@ export default function EncerrarMissao({ missaoId, missaoNome, neocampistas, enc
   async function executar(acao: "encerrar" | "reabrir") {
     const pergunta =
       acao === "encerrar"
-        ? `Encerrar ${missaoNome}?\n\nConfirme que os 5 pós-encontros foram concluídos. ${neocampistas === 1 ? "O neocampista desta missão passa" : `Os ${neocampistas} neocampistas desta missão passam`} a poder servir em outros acampamentos, e os líderes desta missão deixam de precisar da liberação do padre.`
-        : `Reabrir ${missaoNome}?\n\nOs neocampistas desta missão voltam a não poder servir até a missão ser encerrada de novo.`;
+        ? `Encerrar ${missaoNome}?\n\nConfirme que a missão foi concluída (5 pós-encontros feitos). ${servos === 1 ? "O servo ativo desta missão passa" : `Os ${servos} servos ativos desta missão passam`} a contar como "serviu" no histórico (quem recusou ou desistiu não conta).${neocampistas ? ` ${neocampistas === 1 ? "O neocampista desta missão passa" : `Os ${neocampistas} neocampistas desta missão passam`} a poder servir em outros acampamentos, e os líderes desta missão deixam de precisar da liberação do padre.` : ""}`
+        : `Reabrir ${missaoNome}?\n\nOs servos desta missão deixam de contar como "serviu" e os neocampistas voltam a não poder servir até a missão ser encerrada de novo.`;
     if (!window.confirm(pergunta)) return;
     setErro("");
     setOcupado(true);
@@ -43,14 +45,19 @@ export default function EncerrarMissao({ missaoId, missaoNome, neocampistas, enc
         {encerradaEm ? (
           <span className="text-green-800">
             ✓ <strong>Missão encerrada</strong> em {new Date(encerradaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
-            {encerradaPor ? ` por ${encerradaPor}` : ""}: pós-encontros concluídos, os neocampistas e os líderes já podem servir.
+            {encerradaPor ? ` por ${encerradaPor}` : ""}: missão concluída, os {servos} servos ativos contam como &quot;serviu&quot;
+            {neocampistas > 0 && " e os neocampistas e os líderes já podem servir"}.
           </span>
         ) : (
           <>
-            <strong>Pós-encontros em andamento.</strong>{" "}
-            {neocampistas === 1 ? "O neocampista desta missão só pode" : `Os ${neocampistas} neocampistas desta missão só podem`} servir
-            em outro acampamento depois que ela for encerrada (5 pós-encontros concluídos). Até lá, os líderes desta missão
-            precisam da liberação do padre para servir na próxima.
+            <strong>Missão em andamento.</strong> Os servos ativos só contam como &quot;serviu&quot; quando ela for encerrada (5
+            pós-encontros concluídos).{" "}
+            {neocampistas > 0 && (
+              <>
+                {neocampistas === 1 ? "O neocampista desta missão só pode" : `Os ${neocampistas} neocampistas desta missão só podem`} servir
+                em outro acampamento depois disso, e até lá os líderes desta missão precisam da liberação do padre para servir na próxima.
+              </>
+            )}
           </>
         )}
       </span>

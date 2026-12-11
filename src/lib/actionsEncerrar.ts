@@ -8,7 +8,8 @@ import { alertar } from "./notificacoes";
 
 type Resultado = { ok: true } | { erro: string };
 
-// "Encerrar missão" (Início): os 5 pós-encontros foram concluídos; os neocampistas desta missão passam a poder servir.
+// "Encerrar missão" (Início): missão concluída (5 pós-encontros feitos). Os servos ATIVO passam a contar como "serviu"
+// (ver serviu.ts) e os neocampistas desta missão passam a poder servir.
 // SUPER e o ADMIN da missão encerram; só o SUPER reabre.
 export async function encerrarMissao(missaoId: number): Promise<Resultado> {
   const usuario = await requireUser();
@@ -18,7 +19,7 @@ export async function encerrarMissao(missaoId: number): Promise<Resultado> {
   if (!m) return { erro: "Missão não encontrada." };
   if (m.encerradaEm) return { erro: "Esta missão já está encerrada." };
   await db.missao.update({ where: { id: missaoId }, data: { encerradaEm: new Date(), encerradaPor: usuario.nome } });
-  await alertar("quadrante", `🏁 Missão encerrada: ${m.nome}`, `Encerrada por ${usuario.nome}: pós-encontros concluídos, os neocampistas e os líderes já podem servir.`);
+  await alertar("quadrante", `🏁 Missão encerrada: ${m.nome}`, `Encerrada por ${usuario.nome}: missão concluída. Os servos ativos contam como "serviu"; os neocampistas e os líderes já podem servir.`);
   revalidatePath("/");
   return { ok: true };
 }
@@ -29,7 +30,7 @@ export async function reabrirMissao(missaoId: number): Promise<Resultado> {
   const m = await db.missao.findUnique({ where: { id: missaoId }, select: { nome: true } });
   if (!m) return { erro: "Missão não encontrada." };
   await db.missao.update({ where: { id: missaoId }, data: { encerradaEm: null, encerradaPor: null } });
-  await alertar("quadrante", `↩️ Missão reaberta: ${m.nome}`, `Reaberta por ${usuario.nome}: os neocampistas voltam a não poder servir até encerrar de novo.`);
+  await alertar("quadrante", `↩️ Missão reaberta: ${m.nome}`, `Reaberta por ${usuario.nome}: os servos deixam de contar como "serviu" e os neocampistas voltam a não poder servir até encerrar de novo.`);
   revalidatePath("/");
   return { ok: true };
 }
