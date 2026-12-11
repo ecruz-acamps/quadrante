@@ -1,13 +1,16 @@
-import { CAMISETAS, FUNCOES, HORARIOS_CERCO, PAGAMENTOS } from "@/lib/constants";
+import { CAMISETAS, HORARIOS_CERCO, PAGAMENTOS } from "@/lib/constants";
 import type { Pessoa, Servo } from "@prisma/client";
 import NomeSetorAlerta from "./NomeSetorAlerta";
+import FuncaoSelect from "./FuncaoSelect";
 
 export default function ServoForm({
   servo,
   pessoa,
   missaoId,
   setores,
+  avisoCoordenacao,
 }: {
+  avisoCoordenacao?: { nome: string; missoes: string[] }; // pop-up ao escolher COORDENADOR (Editar servo)
   servo?: Servo;
   pessoa?: Pessoa;
   missaoId?: number;
@@ -70,11 +73,7 @@ export default function ServoForm({
       )}
       <label className="text-sm">
         Função
-        <select name="funcao" defaultValue={servo?.funcao ?? "INTEGRANTE"} className={sel}>
-          {FUNCOES.map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </select>
+        <FuncaoSelect valorInicial={servo?.funcao ?? "INTEGRANTE"} className={sel} avisoCoordenacao={avisoCoordenacao} />
       </label>
       <label className="text-sm">
         Camiseta
