@@ -4,7 +4,17 @@ import { useActionState, useRef } from "react";
 import { salvarRecebidasNucleo } from "@/lib/actions";
 
 // campo "Recebeu" de um núcleo: salva ao sair do campo ou com Enter
-export default function RecebidasInput({ missaoId, nucleo, valor }: { missaoId: number; nucleo: string; valor: number }) {
+export default function RecebidasInput({
+  missaoId,
+  nucleo,
+  valor,
+  rotulo = "Fichas que recebeu:",
+}: {
+  missaoId: number;
+  nucleo: string;
+  valor: number;
+  rotulo?: string;
+}) {
   const [estado, salvar, salvando] = useActionState(salvarRecebidasNucleo, null);
   const form = useRef<HTMLFormElement>(null);
   return (
@@ -18,7 +28,7 @@ export default function RecebidasInput({ missaoId, nucleo, valor }: { missaoId: 
         max={9999}
         defaultValue={valor || ""}
         placeholder="0"
-        aria-label={`Fichas que ${nucleo} recebeu`}
+        aria-label={`${rotulo} ${nucleo}`}
         className="input py-1 w-20 text-right font-mono"
         onBlur={(e) => {
           if (e.currentTarget.value !== String(valor || "")) form.current?.requestSubmit();

@@ -14,6 +14,8 @@ import { statusValido, podeMarcarServo, dadosDoStatus, normalizarRole, camisetaV
 import { podeAcessarMissao, acessoRegistros, exigirMissao, exigirRegistros } from "./autorizacao";
 import { ehSetorLideres } from "./setorLideres";
 import { nucleoAceito, NUCLEOS } from "./nucleos";
+import { erroNumeroPapel } from "./fichaOnlineRegras";
+import { liberarNumeroOnline } from "./fichaOnline";
 import { lerAlvoAlerta, tribosProibidasPorLideres } from "./alertasTribo";
 import { renomearComprovante, situacaoPermitida } from "./comprovante";
 import { oneDrive } from "./oneDrive";
@@ -1038,6 +1040,23 @@ function fichaData(formData: FormData) {
   };
 }
 
+// ficha de papel não pode usar o nº de uma ficha online já preenchida (ver erroNumeroPapel)
+async function exigirNumeroLivreDoOnline(missaoId: number, numero: number) {
+  const online = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { status: true, nome: true } });
+  const erro = erroNumeroPapel(numero, online);
+  if (erro) throw new Error(erro);
+}
+
+// aviso na hora, no campo "Nº da ficha" (o servidor confere de novo ao salvar)
+export async function conferirNumeroFicha(missaoId: number, numero: number, fichaId?: number): Promise<string | null> {
+  const usuario = await requireUser();
+  if (!(await podeAcessarMissao(usuario, missaoId)) || !Number.isInteger(numero) || numero <= 0) return null;
+  const dup = await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { id: true, nome: true } });
+  if (dup && dup.id !== fichaId) return `Já existe a ficha nº ${numero} (${dup.nome}) nesta missão.`;
+  const online = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { status: true, nome: true } });
+  return erroNumeroPapel(numero, online);
+}
+
 export async function criarFicha(formData: FormData) {
   const usuario = await requireUser();
   if (!String(formData.get("cpf") ?? "").trim()) throw new Error("CPF é obrigatório.");
@@ -1046,10 +1065,16 @@ export async function criarFicha(formData: FormData) {
   await exigirMissao(usuario, missaoId);
   let numero = Math.round(Number(formData.get("numero")));
   if (!formData.get("numero") || !(numero > 0)) {
-    const max = await db.neocampista.aggregate({ where: { missaoId }, _max: { numero: true } });
-    numero = (max._max.numero || 0) + 1;
+    // próximo número livre: depois das fichas cadastradas e também das fichas online criadas (números já entregues)
+    const [max, maxOnline] = await Promise.all([
+      db.neocampista.aggregate({ where: { missaoId }, _max: { numero: true } }),
+      db.fichaOnline.aggregate({ where: { missaoId }, _max: { numero: true } }),
+    ]);
+    numero = Math.max(max._max.numero || 0, maxOnline._max.numero || 0) + 1;
   } else if (await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId, numero } } })) {
     throw new Error(`Já existe a ficha número ${numero} nesta missão.`);
+  } else {
+    await exigirNumeroLivreDoOnline(missaoId, numero);
   }
   const dados = fichaData(formData);
   // ficha nova ainda não tem comprovante: PIX entra como PENDENTE
@@ -1074,6 +1099,7 @@ export async function atualizarFicha(formData: FormData) {
   if (numero !== atual.numero) {
     const dup = await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId: atual.missaoId, numero } } });
     if (dup) throw new Error(`Já existe a ficha número ${numero} nesta missão.`);
+    await exigirNumeroLivreDoOnline(atual.missaoId, numero);
   }
   const dados = fichaData(formData);
   // PIX sem comprovante não fica "OK - PAGO"
@@ -1099,14 +1125,20 @@ export async function excluirFicha(formData: FormData) {
 }
 
 // Apaga a ficha (alertas juntos) e manda os arquivos dela para a lixeira do OneDrive. "antes" roda na mesma transação.
+// Se a ficha veio da ficha online, o número volta a ficar livre lá, com a mesma contra-senha (ver liberarNumeroOnline).
 async function apagarFicha(id: number, antes?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
   const arquivos = await db.fichaArquivo.findMany({ where: { neocampistaId: id } });
-  const ficha = await db.neocampista.findUnique({ where: { id }, select: { comprovanteDriveId: true, comprovanteItemId: true } });
+  const ficha = await db.neocampista.findUnique({
+    where: { id },
+    select: { missaoId: true, numero: true, comprovanteDriveId: true, comprovanteItemId: true },
+  });
   await db.$transaction(async (tx) => {
     if (antes) await antes(tx);
     await tx.fichaAlerta.deleteMany({ where: { OR: [{ origemId: id }, { alvoId: id }] } });
     await tx.neocampista.delete({ where: { id } });
+    if (ficha) await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
   });
+  revalidatePath("/fichas/online");
   // os arquivos da ficha preenchida e as cópias da tribo vão para a lixeira do OneDrive (dá para recuperar lá)
   if (arquivos.length || ficha?.comprovanteItemId) {
     after(async () => {

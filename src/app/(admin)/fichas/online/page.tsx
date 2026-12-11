@@ -20,16 +20,25 @@ const TOM_STATUS: Record<StatusFichaOnline, string> = {
   CONFIRMADA: "bg-emerald-100 text-emerald-900",
 };
 
-export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string }> }) {
+export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string; liberado?: string }> }) {
   const usuario = await requireUser();
   // a conferência é de SUPER, ADMIN e secretaria; criar as fichas (contra-senhas, abrir/fechar, excluir) só do SUPER
   const isSuper = usuario.role === "SUPER";
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
-  const { status, nucleo } = await searchParams;
+  const { status, nucleo, liberado } = await searchParams;
   const filtroStatus = STATUS_FICHA_ONLINE.includes(status as StatusFichaOnline) ? (status as StatusFichaOnline) : undefined;
 
   const todas = await db.fichaOnline.findMany({ where: { missaoId: missao.id }, orderBy: { numero: "asc" } });
+  // números não preenchidos online que viraram ficha de papel (Fichas › Nova ficha com o mesmo nº)
+  const papel = new Map(
+    (
+      await db.neocampista.findMany({
+        where: { missaoId: missao.id, numero: { in: todas.filter((f) => f.status === "DISPONIVEL").map((f) => f.numero) } },
+        select: { id: true, numero: true },
+      })
+    ).map((n) => [n.numero, n.id]),
+  );
   const contagem = Object.fromEntries(STATUS_FICHA_ONLINE.map((s) => [s, todas.filter((f) => f.status === s).length]));
   const nucleos = [...new Set(todas.map((f) => f.nucleo).filter((n): n is string => Boolean(n)))].sort();
   const lista = todas.filter((f) => (!filtroStatus || f.status === filtroStatus) && (!nucleo || f.nucleo === nucleo));
@@ -70,6 +79,13 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
           </Link>
         </span>
       </div>
+
+      {liberado && /^\d{1,4}$/.test(liberado) && (
+        <p role="status" className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+          ✓ Desistência registrada e o nº {liberado} foi liberado. A contra-senha continua a mesma: o núcleo pode entregar o mesmo cartão a
+          quem for no lugar.
+        </p>
+      )}
 
       {isSuper && (
         <>
@@ -145,7 +161,7 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
                     )}
                     <td className="px-4 py-2">
                       <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TOM_STATUS[st] ?? ""}`}>
-                        {ROTULO_STATUS_FICHA[st] ?? f.status}
+                        {papel.has(f.numero) && f.status === "DISPONIVEL" ? "Usada no papel" : (ROTULO_STATUS_FICHA[st] ?? f.status)}
                       </span>
                     </td>
                     <td className="px-4 py-2">{f.nome ?? "—"}</td>
@@ -157,7 +173,11 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">
-                      {f.status === "DISPONIVEL" ? (
+                      {f.status === "DISPONIVEL" && papel.has(f.numero) ? (
+                        <Link href={`/fichas/${papel.get(f.numero)}`} className="btn-link text-xs">
+                          Ver ficha de papel
+                        </Link>
+                      ) : f.status === "DISPONIVEL" ? (
                         isSuper && (
                           <span className="inline-flex gap-3">
                             <form action={novaContraSenhaAction}>

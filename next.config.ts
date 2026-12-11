@@ -21,7 +21,12 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: process.env.QUADRANTE_DIST_DIR ? "tsconfig.atualizacao.json" : "tsconfig.json" },
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // ficha online pública: a selfie pode ser tirada pela webcam do computador (só a própria página usa a câmera).
+      // Vem depois da regra geral, então substitui o Permissions-Policy dela.
+      { source: "/ficha/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" }] },
+    ];
   },
 };
 

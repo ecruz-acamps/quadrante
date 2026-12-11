@@ -6,10 +6,23 @@ import { formatarCep, situacaoCep, type ResultadoCep } from "@/lib/cep";
 import { NUCLEOS } from "@/lib/nucleos";
 import { situacaoPermitida, exigeComprovante } from "@/lib/comprovante";
 import ComprovantePix from "./ComprovantePix";
+import { conferirNumeroFicha } from "@/lib/actions";
 import type { Neocampista } from "@prisma/client";
 
-export default function FichaForm({ ficha }: { ficha?: Neocampista }) {
+export default function FichaForm({ ficha, missaoId }: { ficha?: Neocampista; missaoId?: number }) {
   const sel = "input";
+  // nº já usado (outra ficha, ou ficha online já preenchida): avisa no campo e o navegador não deixa salvar
+  const [numeroMsg, setNumeroMsg] = useState<string | null>(null);
+  const numeroPedido = useRef(0);
+  async function conferirNumero(campo: HTMLInputElement) {
+    const n = Number(campo.value);
+    const pedido = ++numeroPedido.current;
+    const missao = ficha?.missaoId ?? missaoId;
+    const msg = campo.value && missao && !(ficha && n === ficha.numero) ? await conferirNumeroFicha(missao, n, ficha?.id).catch(() => null) : null;
+    if (pedido !== numeroPedido.current) return;
+    campo.setCustomValidity(msg ?? "");
+    setNumeroMsg(msg);
+  }
   const enderecoRef = useRef<HTMLInputElement>(null);
   const bairroRef = useRef<HTMLInputElement>(null);
   const cidadeRef = useRef<HTMLInputElement>(null);
@@ -52,7 +65,20 @@ export default function FichaForm({ ficha }: { ficha?: Neocampista }) {
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
       <label className="text-sm">
         Nº da ficha {ficha ? "*" : "(vazio = próximo)"}
-        <input name="numero" type="number" min={1} required={!!ficha} defaultValue={ficha?.numero ?? ""} className={sel} />
+        <input
+          name="numero"
+          type="number"
+          min={1}
+          required={!!ficha}
+          defaultValue={ficha?.numero ?? ""}
+          className={sel}
+          onChange={(e) => void conferirNumero(e.currentTarget)}
+        />
+        {numeroMsg && (
+          <span role="alert" className="mt-1 block text-xs text-[var(--signal)]">
+            {numeroMsg}
+          </span>
+        )}
       </label>
       <label className="text-sm">
         Núcleo

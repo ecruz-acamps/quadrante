@@ -290,3 +290,23 @@ export function mensagemDevolucao(nome: string, missaoNome: string, motivo: stri
     `Por favor, entre de novo em ${link} com o número da ficha e a contra-senha, corrija e envie. Obrigado!`,
   ].join("\n");
 }
+
+// ---------- ficha de papel x ficha online ----------
+// Quem não consegue preencher pela internet (ex.: pessoa idosa) faz a ficha de papel, cadastrada à mão em Fichas.
+// O número de papel não pode ser de uma ficha online já preenchida (enviada, devolvida ou confirmada): seria outra
+// pessoa com o mesmo nº. Número de ficha online ainda não preenchida pode: a de papel fica com ele e a contra-senha
+// daquele número deixa de abrir a ficha na internet.
+export function erroNumeroPapel(numero: number, online: { status: string; nome: string | null } | null): string | null {
+  if (!online || online.status === "DISPONIVEL") return null;
+  const quem = online.nome ? ` de ${online.nome}` : "";
+  const situacao = ROTULO_STATUS_FICHA[online.status as StatusFichaOnline]?.toLowerCase() ?? online.status;
+  return `O nº ${numeroFicha(numero)} já é a ficha online${quem} (${situacao}). Use outro número para a ficha de papel.`;
+}
+
+// Número liberado (o campista desistiu ou a ficha foi excluída): a ficha online volta a "não preenchida" com a MESMA
+// contra-senha (o cartão impresso continua valendo para quem o núcleo mandar no lugar) e sem nada da pessoa anterior.
+export const FICHA_ONLINE_LIBERADA = {
+  status: "DISPONIVEL",
+  nome: null, cpf: null, celular: null, dados: null, enviadaEm: null, ipEnvio: null, aceiteEm: null, prefichas: null,
+  motivoDevolucao: null, confirmadaEm: null, confirmadaPor: null, neocampistaId: null,
+} as const;

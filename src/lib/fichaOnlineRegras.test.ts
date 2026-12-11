@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   dadosParaNeocampista, formatarContraSenha, gerarContraSenha, idadeEm, intervaloValido, mensagemConfirmacao,
-  normalizarContraSenha, textoConferencia, validarFichaOnline,
+  normalizarContraSenha, textoConferencia, validarFichaOnline, erroNumeroPapel, FICHA_ONLINE_LIBERADA,
 } from "./fichaOnlineRegras";
 
 const HOJE = new Date(Date.UTC(2026, 11, 11));
@@ -88,4 +88,20 @@ test("CEP é opcional; quando vem, precisa ter 8 números", () => {
   assert.ok(com.ok && com.dados.cep === "88130625");
   const ruim = validar({ cep: "8813-06" });
   assert.ok(!ruim.ok && ruim.erros.cep);
+});
+
+test("ficha de papel: não usa o nº de ficha online já preenchida; número livre ou não preenchido pode", () => {
+  assert.equal(erroNumeroPapel(70, null), null);
+  assert.equal(erroNumeroPapel(63, { status: "DISPONIVEL", nome: null }), null);
+  for (const status of ["ENVIADA", "DEVOLVIDA", "CONFIRMADA"]) {
+    const e = erroNumeroPapel(63, { status, nome: "Ana Souza" });
+    assert.ok(e && e.includes("063") && e.includes("Ana Souza"), status);
+  }
+  assert.match(erroNumeroPapel(63, { status: "CONFIRMADA", nome: "Ana Souza" })!, /confirmada/);
+});
+
+test("número liberado volta a não preenchido, sem dados da pessoa e sem mexer na contra-senha", () => {
+  assert.equal(FICHA_ONLINE_LIBERADA.status, "DISPONIVEL");
+  assert.ok(!("contraSenha" in FICHA_ONLINE_LIBERADA));
+  for (const k of ["nome", "cpf", "celular", "dados", "neocampistaId", "confirmadaEm"] as const) assert.equal(FICHA_ONLINE_LIBERADA[k], null);
 });

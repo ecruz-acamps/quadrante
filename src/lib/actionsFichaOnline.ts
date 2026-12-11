@@ -11,7 +11,7 @@ import { nucleoAceito } from "./nucleos";
 import { lerSelfie, podeConferirFichaOnline } from "./selfie";
 import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
 import {
-  conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, novaContraSenha,
+  conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, liberarNumeroOnline, novaContraSenha,
 } from "./fichaOnline";
 import {
   dadosParaNeocampista, intervaloValido, numeroFicha, podeEditar, validarFichaOnline, type DadosFichaOnline,
@@ -40,6 +40,10 @@ async function acessar(formData: FormData): Promise<{ error: string } | { ficha:
   const ficha = await fichaPelaContraSenha(db, missaoId, numero, texto(formData, "contraSenha"));
   if (!ficha) return { error: ERRO_ACESSO };
   limparLimite(chaveFicha);
+  // o número foi usado numa ficha de papel (ex.: a pessoa não conseguiu preencher pela internet)
+  if (ficha.status === "DISPONIVEL" && (await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { id: true } }))) {
+    return { error: "Este número já foi usado numa ficha de papel. Fale com o seu núcleo." };
+  }
   return { ficha, missao };
 }
 
@@ -195,8 +199,9 @@ export async function confirmarFichaOnlineAction(id: number, nucleoEscolhido: st
   const outra = await cpfEmOutraFicha(db, ficha.missaoId, ficha.numero, d.cpf);
   if (outra !== null) return { error: `Este CPF já está na ficha nº ${numeroFicha(outra)}. Confira antes de confirmar.` };
   const existente = await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId: ficha.missaoId, numero: ficha.numero } } });
-  if (existente && existente.cpf && existente.cpf.replace(/\D/g, "") !== d.cpf) {
-    return { error: `Já existe a ficha nº ${numeroFicha(ficha.numero)} de ${existente.nome} em Fichas, com outro CPF. Confira o número antes de confirmar.` };
+  // já existe ficha (de papel) com esse número: só atualiza se for a mesma pessoa (mesmo CPF); nunca sobrescreve outra
+  if (existente && existente.id !== ficha.neocampistaId && (existente.cpf ?? "").replace(/\D/g, "") !== d.cpf) {
+    return { error: `Já existe a ficha nº ${numeroFicha(ficha.numero)} de ${existente.nome} em Fichas (papel), com outro CPF. Confira o número antes de confirmar.` };
   }
   const campos = { ...dadosParaNeocampista(d), nucleo, observacao: existente?.observacao ?? "Ficha online" };
   const neo = existente
@@ -218,5 +223,35 @@ export async function devolverFichaOnlineAction(id: number, motivo: string) {
   if (!m) return { error: "Escreva o que precisa ser corrigido." };
   await db.fichaOnline.update({ where: { id: ficha.id }, data: { status: "DEVOLVIDA", motivoDevolucao: m } });
   revalidatePath("/fichas/online");
+  return { ok: true };
+}
+
+// desistiu antes da conferência (ficha enviada ou devolvida, ainda não está em Fichas): registra a desistência e libera
+// o número com a mesma contra-senha, para o núcleo entregar o mesmo cartão a quem for no lugar
+export async function desistiuFichaOnlineAction(id: number, motivoBruto: string) {
+  const { usuario, ficha } = await fichaDaEquipe(id, false);
+  if (ficha.status !== "ENVIADA" && ficha.status !== "DEVOLVIDA") {
+    return { error: "Só para ficha preenchida e ainda não confirmada. Depois de confirmada, use Desistiu em Fichas (Neocampistas)." };
+  }
+  const motivo = String(motivoBruto ?? "").trim().replace(/\s+/g, " ");
+  if (motivo.length < 3) return { error: "Escreva o motivo da desistência." };
+  if (motivo.length > 500) return { error: "O motivo pode ter no máximo 500 caracteres." };
+  await db.$transaction(async (tx) => {
+    await tx.desistenciaNeocampista.create({
+      data: {
+        missaoId: ficha.missaoId,
+        numero: ficha.numero,
+        nucleo: ficha.nucleo ?? "—",
+        nome: ficha.nome ?? "(sem nome)",
+        cpf: ficha.cpf,
+        celular: ficha.celular,
+        motivo: `${motivo} (ficha online, antes da conferência)`,
+        desistiuPor: usuario.nome,
+      },
+    });
+    await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
+  });
+  revalidatePath("/fichas/online");
+  revalidatePath("/fichas");
   return { ok: true };
 }
