@@ -53,7 +53,7 @@ Itens do menu lateral do painel administrativo:
 | Módulo | O que faz |
 |---|---|
 | **Início** | Resumo da missão ativa: totais, pagamentos, vagas do Cerco e alertas. **Abrir pasta da missão** abre numa aba nova a pasta da missão no OneDrive (`Quadrante/<missão>`), criando-a se preciso; quem não é dono do OneDrive precisa que a pasta tenha sido compartilhada com ele. |
-| **Quadrante de Servos** | Tela principal. Servos agrupados por setor em cards recolhíveis; edição inline de função, camiseta, cerco e pagamento; adicionar, editar, excluir, marcar "disse não"/"desistiu"; filtros por nome e setor; exportação para Excel; **comparar com outra edição** (painel lateral com arrastar-e-soltar para trazer pessoas para um setor); **Chamar Evangelização**. |
+| **Quadrante de Servos** | Tela principal. Servos agrupados por setor em cards recolhíveis; edição inline de função, camiseta, cerco e pagamento; adicionar (**Adicionar servo** só aceita quem já está cadastrado — Pessoas ou ex-campistas —, escolhido na busca; nome digitado não cria cadastro novo), editar, excluir, marcar "disse não"/"desistiu"; filtros por nome e setor; exportação para Excel; **comparar com outra edição** (painel lateral com arrastar-e-soltar para trazer pessoas para um setor); **Chamar Evangelização**. |
 | **Inscrição de servos** | Formulário público `/servir/<slug>` (mesmo apelido do Cerco, fechado até o SUPER abrir) para quem quer servir na missão. Nome, CPF, celular, estado civil (casado informa nome e celular do cônjuge e se o cônjuge é campista; aparece o aviso "é necessário o cadastro dos dois": cada um do casal preenche a própria ficha, com o próprio nome e CPF) e "você pode servir?" são fixos; as demais perguntas (nascimento, acampamentos feitos, setores já servidos, paróquia, pastoral…) são **editáveis** pelo SUPER: criar, reordenar, desativar, obrigatória ou opcional, 7 tipos (texto curto/longo, sim/não, escolha uma/várias, número, data) e opção "Outra". Um conjunto de perguntas vale para todas as missões. A triagem lista os candidatos com filtros, respostas, **cônjuges ligados** quando os dois se candidatam à mesma missão, pessoas parecidas já cadastradas e aprovação para um setor (cria o servo; respeita o bloqueio de missões próximas com o código de liberação). Quem responde **Não** em "Você fez algum acampamento?" envia a inscrição até o fim, mas na triagem aparece com o alerta vermelho **"Não fez acampamento: não pode servir"**, a resposta destacada e o Aprovar bloqueado (também no servidor); o topo conta quantos estão assim e o Excel tem a coluna PODE SERVIR. Exporta para Excel. |
 | **Formação** | Presença nas formações e motivo de falta de cada servo. |
 | **Cerco de Jericó** | Dashboard das vagas por horário e inscrição pública por link (`/cerco/<slug>`), com alerta no Discord (canal Cerco de Jericó) a cada inscrição. A página pública funciona como PWA (com tela offline). |
@@ -439,7 +439,8 @@ npx tsx scripts/gerar-backup-teste.ts /tmp/qd "senha-de-teste-123"   # backup SI
 
 - **Nova missão:** menu Missões → criar (tipo, ano, valores, link do Cerco). Depois troque a missão ativa no
   seletor do topo do menu lateral.
-- **Montar o quadrante:** Quadrante de Servos → **+ Novo servo**, ou **Adicionar servo** em cada setor. Para
+- **Montar o quadrante:** Quadrante de Servos → **+ Novo servo**, ou **Adicionar servo** em cada setor (só pessoas já cadastradas; alguém novo entra pelo
+  **Novo servo** ou pela **Inscrição de servos**). Para
   reaproveitar a equipe anterior, use **Comparar com outra edição** e arraste os nomes para os setores.
 - **Exportar:** **Exportar Excel** no Quadrante (missão ativa); o dashboard do Cerco também exporta a escala.
 - **Usuários:** menu Usuários; perfis ADMIN só veem as missões que você liberar.

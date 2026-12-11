@@ -29,6 +29,7 @@ export default function AdicionarServoModal({
   const [aberto, setAberto] = useState(false);
   const [termo, setTermo] = useState("");
   const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
+  const [buscou, setBuscou] = useState(""); // termo da última busca concluída (evita o aviso de "ninguém" enquanto digita)
   const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
   const [selecionada, setSelecionada] = useState<Sugestao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -54,6 +55,7 @@ export default function AdicionarServoModal({
   function fechar() {
     setAberto(false);
     setTermo("");
+    setBuscou("");
     setSugestoes([]);
     setMostrarSugestoes(false);
     setSelecionada(null);
@@ -81,6 +83,7 @@ export default function AdicionarServoModal({
     timer.current = setTimeout(async () => {
       const resultado = await buscarPessoasGlobal(missaoId, valor);
       setSugestoes(resultado);
+      setBuscou(valor.trim());
       setMostrarSugestoes(resultado.length > 0);
     }, 300);
   }
@@ -110,10 +113,8 @@ export default function AdicionarServoModal({
       } else {
         formData.set("neocampistaId", String(selecionada.id));
       }
-    } else if (termo.trim()) {
-      formData.set("nomeNovo", termo.trim());
     } else {
-      setErro("Selecione uma pessoa ou digite um nome.");
+      setErro("Escolha a pessoa na lista.");
       setEnviando(false);
       return;
     }
@@ -278,6 +279,13 @@ export default function AdicionarServoModal({
               </div>
             )}
 
+            {!selecionada && buscou === termo.trim() && termo.trim().length >= 2 && sugestoes.length === 0 && (
+              <p className="rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] px-3 py-2 text-sm text-[var(--ink)]">
+                Ninguém com “{termo.trim()}” no Quadrante. Só dá para adicionar quem já está cadastrado (Pessoas ou ex-campistas). Para
+                alguém novo, use a <strong>Inscrição de servos</strong> ou o <strong>Novo servo</strong>.
+              </p>
+            )}
+
             {conflito && (
               <div className="border border-[var(--signal)] rounded p-3 text-sm space-y-2">
                 <p>
@@ -301,11 +309,6 @@ export default function AdicionarServoModal({
             {erro && <p className="text-[var(--signal)] text-sm">{erro}</p>}
 
             <div className="flex items-center justify-between gap-3 pt-2">
-              {!selecionada && termo.trim().length >= 2 && sugestoes.length === 0 && (
-                <button type="button" onClick={confirmar} disabled={enviando} className="btn-link text-sm">
-                  Cadastrar novo: {termo.trim()}
-                </button>
-              )}
               <div className="ml-auto flex gap-2">
                 <button type="button" onClick={fechar} className="btn-link text-sm">
                   Cancelar
@@ -313,7 +316,7 @@ export default function AdicionarServoModal({
                 <button
                   type="button"
                   onClick={confirmar}
-                  disabled={enviando || (!selecionada && !termo.trim())}
+                  disabled={enviando || !selecionada}
                   className="btn-primary px-4 py-1.5 text-sm"
                 >
                   {enviando ? "Adicionando..." : "Adicionar"}
