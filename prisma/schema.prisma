@@ -122,6 +122,7 @@ model Pessoa {
   email       String?
   aniversario String?
   ocultarNaExportacao Boolean @default(false) // some dos Excels exportados (Configurações → Exportação)
+  somentePadrePregador Boolean @default(false) // cadastrada pelo Novo servo: só serve em DIRETOR ESPIRITUAL ou CONDUÇÃO/PREGADOR (o SUPER pode liberar)
 
   servos Servo[]
   liberacoesConflito LiberacaoConflitoServo[]

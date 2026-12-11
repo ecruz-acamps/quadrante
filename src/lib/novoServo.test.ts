@@ -11,3 +11,15 @@ test("Novo servo: só padres (DIRETOR ESPIRITUAL) e pregador (CONDUÇÃO/PREGADO
   assert.equal(setorPermiteNovoServo(""), false);
   assert.equal(setorPermiteNovoServo(null), false);
 });
+
+test("pessoa do Novo servo só fica em setor de padre/pregador (SUPER libera)", async () => {
+  const { podeEstarNoSetor } = await import("./novoServo");
+  const padre = { somentePadrePregador: true };
+  const comum = { somentePadrePregador: false };
+  assert.equal(podeEstarNoSetor(padre, "DIRETOR ESPIRITUAL", "ADMIN"), true);
+  assert.equal(podeEstarNoSetor(padre, "CONDUÇÃO/PREGADOR", "SERVO_SECRETARIA"), true);
+  assert.equal(podeEstarNoSetor(padre, "COZINHA", "ADMIN"), false);
+  assert.equal(podeEstarNoSetor(padre, "COZINHA", "SERVO_SECRETARIA"), false);
+  assert.equal(podeEstarNoSetor(padre, "COZINHA", "SUPER"), true);
+  assert.equal(podeEstarNoSetor(comum, "COZINHA", "ADMIN"), true);
+});

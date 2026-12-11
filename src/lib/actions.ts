@@ -1,6 +1,6 @@
 "use server";
 
-import { MSG_NOVO_SERVO, setorPermiteNovoServo } from "./novoServo";
+import { MSG_NOVO_SERVO, msgSoPadrePregador, podeEstarNoSetor, setorPermiteNovoServo } from "./novoServo";
 import { ONDE_SERVIU } from "./serviu";
 import { missoesEmAndamentoDe } from "./coordenacaoEmAndamento";
 import type { Prisma } from "@prisma/client";
@@ -385,6 +385,10 @@ export async function adicionarServoRapido(formData: FormData) {
     if (jaExiste) {
       return { error: `Já está no quadrante desta missão (setor ${jaExiste.setor}).` };
     }
+    const p = await db.pessoa.findUnique({ where: { id: pessoaId }, select: { nome: true, somentePadrePregador: true } });
+    if (!p) return { error: "Pessoa não encontrada." };
+    // cadastrado pelo Novo servo como padre/pregador: não entra em outro setor (fecha a volta pelo Adicionar servo)
+    if (!podeEstarNoSetor(p, setor, usuario.role)) return { error: msgSoPadrePregador(p.nome) };
   } else if (neocampistaIdRaw) {
     const ficha = await db.neocampista.findUniqueOrThrow({ where: { id: Number(neocampistaIdRaw) } });
     const nomeNormalizado = normalizarNome(ficha.nome);
@@ -405,6 +409,8 @@ export async function adicionarServoRapido(formData: FormData) {
         },
       });
     }
+    // é ex-campista de verdade: deixa de ser "só padre/pregador"
+    if (pessoa.somentePadrePregador) await db.pessoa.update({ where: { id: pessoa.id }, data: { somentePadrePregador: false } });
     pessoaId = pessoa.id;
     const jaExiste = await db.servo.findUnique({
       where: { missaoId_pessoaId: { missaoId, pessoaId } },
@@ -570,6 +576,7 @@ export async function criarServo(_prevState: unknown, formData: FormData) {
   const pessoa = await db.pessoa.create({
     data: {
       nome,
+      somentePadrePregador: true,
       cpf: s("cpf"),
       celular: s("celular"),
       endereco: s("endereco"),
@@ -592,7 +599,9 @@ export async function atualizarServo(_prevState: unknown, formData: FormData) {
   const usuario = await requireUser();
   const id = Number(formData.get("id"));
   if (!(await acessoRegistros(usuario, ["servo", id]))) return { error: "Sem acesso a este servo." };
-  const servo = await db.servo.findUniqueOrThrow({ where: { id } });
+  const servo = await db.servo.findUniqueOrThrow({ where: { id }, include: { pessoa: { select: { nome: true, somentePadrePregador: true } } } });
+  const novoSetor = String(formData.get("setor") ?? "");
+  if (novoSetor !== servo.setor && !podeEstarNoSetor(servo.pessoa, novoSetor, usuario.role)) return { error: msgSoPadrePregador(servo.pessoa.nome) };
   const status = String(formData.get("status") || "ATIVO");
   const s = (k: string) => {
     const v = formData.get(k);
@@ -668,8 +677,9 @@ export async function atualizarServoInline(
 export async function moverServo(servoId: number, novoSetor: string) {
   const usuario = await requireUser();
   if (!(await acessoRegistros(usuario, ["servo", servoId]))) return { error: "Sem acesso a este servo." } as const;
-  const servo = await db.servo.findUnique({ where: { id: servoId }, include: { pessoa: { select: { nome: true } } } });
+  const servo = await db.servo.findUnique({ where: { id: servoId }, include: { pessoa: { select: { nome: true, somentePadrePregador: true } } } });
   if (!servo) return { error: "Servo não encontrado." } as const;
+  if (!podeEstarNoSetor(servo.pessoa, novoSetor, usuario.role)) return { error: msgSoPadrePregador(servo.pessoa.nome) } as const;
   if (servo.setor === novoSetor) return { error: "O servo já está neste setor." } as const;
   if (!(await db.setor.findUnique({ where: { nome: novoSetor } }))) return { error: "Setor inválido." } as const;
   let funcao = servo.funcao;
