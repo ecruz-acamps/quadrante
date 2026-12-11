@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { geladeirasAtivas } from "@/lib/geladeira";
+import { missoesEmAndamentoDe } from "@/lib/coordenacaoEmAndamento";
+import { ehCoordenacao, mensagemCoordenacaoEmAndamento } from "@/lib/coordenacaoEmAndamentoRegras";
 import { dataBR } from "@/lib/geladeiraRegras";
 import { requireUser, getMissaoAtiva, getMissoesPermitidas } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -103,6 +105,8 @@ export default async function ServosPage({
   });
   const missoesPorPessoa = new Map(contagens.map((c) => [c.pessoaId, c._count]));
   const naGeladeira = await geladeirasAtivas(servos.map((s) => s.pessoaId));
+  // coordenação (coordenador de setor ou setor COORDENADORES DA MISSÃO) que ainda serve em outra missão em andamento
+  const emAndamento = await missoesEmAndamentoDe(servos.filter(ehCoordenacao).map((s) => s.pessoaId), missao.id);
 
   const grupos = new Map<string, typeof servos>();
   for (const nomeSetor of setores.map((se) => se.nome)) {
@@ -208,6 +212,14 @@ export default async function ServosPage({
           iniciarAberto={Boolean(setor || q)}
           acao={
             <div className="flex shrink-0 items-center gap-1">
+              {lista.some((s) => ehCoordenacao(s) && emAndamento.has(s.pessoaId)) && (
+                <span
+                  title="Coordenação servindo em outra missão em andamento: abra o setor para ver"
+                  className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-900"
+                >
+                  🙏 Coordenação em outra missão
+                </span>
+              )}
               <ExcluirIntegrantesButton
                 missaoId={missao.id}
                 setor={setorNome}
@@ -302,6 +314,14 @@ export default async function ServosPage({
                       <AceitouButton servoId={s.id} confirmado={s.confirmado} />
                       <ExcluirDesistiuButtons servoId={s.id} />
                     </div>
+                    {ehCoordenacao(s) && emAndamento.has(s.pessoaId) && (
+                      <p
+                        role="alert"
+                        className="col-span-full mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900"
+                      >
+                        🙏 {mensagemCoordenacaoEmAndamento(s.pessoa.nome, emAndamento.get(s.pessoaId)!)}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
