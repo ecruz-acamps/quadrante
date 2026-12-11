@@ -9,6 +9,7 @@ import { excedeuLimite, ipDoCliente, limparLimite } from "./rateLimit";
 import { alertar } from "./notificacoes";
 import { nucleoAceito } from "./nucleos";
 import { lerSelfie, podeConferirFichaOnline } from "./selfie";
+import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
 import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
 import {
   conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, liberarNumeroOnline, novaContraSenha,
@@ -213,6 +214,8 @@ export async function confirmarFichaOnlineAction(id: number, nucleoEscolhido: st
   });
   revalidatePath("/fichas/online");
   revalidatePath("/fichas");
+  // PDF da ficha (com a selfie) no OneDrive, no mesmo padrão da ficha preenchida das fichas de papel
+  after(() => enviarPdfFichaOnline(ficha.id).then(() => undefined, () => undefined));
   return { ok: true, neocampistaId: neo.id };
 }
 
@@ -254,4 +257,24 @@ export async function desistiuFichaOnlineAction(id: number, motivoBruto: string)
   revalidatePath("/fichas/online");
   revalidatePath("/fichas");
   return { ok: true };
+}
+
+// apagar o preenchimento (teste, envio por engano): a ficha volta em branco com a mesma contra-senha, sem registrar
+// desistência. Ficha já confirmada: apaga-se em Fichas (Neocampistas) com Excluir, que libera o número do mesmo jeito.
+export async function apagarPreenchimentoFichaOnlineAction(id: number) {
+  const { ficha } = await fichaDaEquipe(id, false);
+  if (ficha.status !== "ENVIADA" && ficha.status !== "DEVOLVIDA") {
+    return { error: "Só para ficha preenchida e ainda não confirmada. Depois de confirmada, use Excluir em Fichas (Neocampistas)." };
+  }
+  await db.$transaction((tx) => liberarNumeroOnline(tx, ficha.missaoId, ficha.numero));
+  revalidatePath("/fichas/online");
+  return { ok: true };
+}
+
+// envia (de novo) o PDF da ficha online ao OneDrive — botão na ficha, para quando o envio automático falhou
+export async function enviarPdfFichaOnlineAction(id: number) {
+  await fichaDaEquipe(id, false);
+  const r = await enviarPdfFichaOnline(id);
+  revalidatePath("/fichas");
+  return r.ok ? { ok: true } : { error: r.erro };
 }

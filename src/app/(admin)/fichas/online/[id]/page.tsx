@@ -7,6 +7,8 @@ import { lerConferencia, lerDados, linkFichaOnline } from "@/lib/fichaOnline";
 import { numeroFicha, ROTULO_STATUS_FICHA, textoConferencia, type StatusFichaOnline } from "@/lib/fichaOnlineRegras";
 import ConferirFicha from "./ConferirFicha";
 import DesistiuFichaOnline from "./DesistiuFichaOnline";
+import PdfFichaOnline from "../../PdfFichaOnline";
+import { situacaoPdfOnline } from "@/lib/fichaOnlinePdf";
 
 import DadosFichaOnline, { dataHora } from "../../DadosFichaOnline";
 import SelfieFicha from "../../SelfieFicha";
@@ -77,10 +79,16 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
         link={await linkFichaOnline(ficha.missao.cercoSlug)}
       />
 
+      {d && (
+        <PdfFichaOnline
+          fichaOnlineId={ficha.id}
+          situacao={ficha.status === "CONFIRMADA" && ficha.neocampistaId ? await situacaoPdfOnline(ficha.neocampistaId, ficha.numero) : null}
+        />
+      )}
       {(ficha.status === "ENVIADA" || ficha.status === "DEVOLVIDA") && <DesistiuFichaOnline id={ficha.id} numero={numeroFicha(ficha.numero)} />}
       {ficha.status === "CONFIRMADA" && ficha.neocampistaId && (
         <p className="card p-4 text-sm text-[var(--ink-soft)]">
-          Se o campista desistir: use <strong>Desistiu</strong> (ou Excluir) na{" "}
+          Se o campista desistir, use <strong>Desistiu</strong>; para apagar a ficha, use <strong>Excluir</strong> na{" "}
           <Link href={`/fichas/${ficha.neocampistaId}`} className="btn-link">
             ficha em Fichas (Neocampistas)
           </Link>
