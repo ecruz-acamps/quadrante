@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { edicaoDe } from "@/lib/missoes";
 import { ROTULO_SITUACAO, serviu, situacaoParticipacao } from "@/lib/serviu";
 import GeladeiraPainel from "./GeladeiraPainel";
+import FotoPessoa from "../../FotoPessoa";
 import { geladeiraAtiva, hojeSP, podeColocarNaGeladeira, podeTirarDaGeladeira, podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 
 export default async function FichaPessoaPage({
@@ -18,6 +19,7 @@ export default async function FichaPessoaPage({
   const pessoa = await db.pessoa.findUnique({
     where: { id: Number(id) },
     include: {
+      foto: { select: { versao: true, por: true } },
       servos: {
         include: {
           missao: { select: { id: true, nome: true, encerradaEm: true } },
@@ -55,7 +57,17 @@ export default async function FichaPessoaPage({
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
-        <h1 className="page-title">{pessoa.nome}</h1>
+        <div className="flex items-center gap-4">
+          <FotoPessoa pessoaId={pessoa.id} nome={pessoa.nome} versao={pessoa.foto?.versao} tamanho={88} />
+          <div>
+            <h1 className="page-title">{pessoa.nome}</h1>
+            {pessoa.foto && (
+              <p className="text-xs text-[var(--ink-soft)]/60">
+                Foto da conta nas pré-fichas{pessoa.foto.por === "nome_telefone" ? " (encontrada pelo nome e telefone)" : ""}
+              </p>
+            )}
+          </div>
+        </div>
         <Link href="/pessoas" className="btn-link text-sm">
           ← Pessoas
         </Link>

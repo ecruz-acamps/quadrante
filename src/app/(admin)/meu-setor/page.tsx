@@ -1,3 +1,4 @@
+import FotoPessoa from "../FotoPessoa";
 import { requireCoordenador } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { FUNCOES } from "@/lib/constants";
@@ -23,7 +24,7 @@ export default async function MeuSetorPage() {
 
   const servos = await db.servo.findMany({
     where: { missaoId: missao.id, setor },
-    include: { pessoa: true },
+    include: { pessoa: { include: { foto: { select: { versao: true } } } } },
   });
   const ordem = (f: string) => {
     const i = FUNCOES.indexOf(f);
@@ -57,9 +58,12 @@ export default async function MeuSetorPage() {
               {servos.map((s) => (
                 <tr key={s.id}>
                   <td className="px-4 py-2">
+                    <span className="flex items-center gap-2.5">
+                    <FotoPessoa pessoaId={s.pessoaId} nome={s.pessoa.nome} versao={s.pessoa.foto?.versao} tamanho={36} />
                     <Link href={`/meu-setor/historico/${s.id}`} className="font-medium text-[var(--ink)] hover:text-[var(--sky)] hover:underline">
                       <span className={avisoChamado(s.pessoa.nome) ? "!text-red-600 font-bold" : undefined}>{s.pessoa.nome}</span>
                     </Link>
+                    </span>
                   </td>
                   <td className="px-4 py-2">{s.funcao}</td>
                   <td className="px-4 py-2">

@@ -57,7 +57,7 @@ export const ROTAS_SERVO_SECRETARIA = [
 
 // endereços internos que as telas acima usam (envio da ficha e do comprovante, busca de CEP): sem eles, a secretaria
 // recebia um redirecionamento no lugar da resposta ("resposta inesperada do servidor")
-const APIS_SERVO_SECRETARIA = ["/api/fichas", "/api/cep"];
+const APIS_SERVO_SECRETARIA = ["/api/fichas", "/api/cep", "/api/pessoas"];
 
 export function rotaPermitidaServoSecretaria(caminho: string | null | undefined): boolean {
   if (!caminho) return false;

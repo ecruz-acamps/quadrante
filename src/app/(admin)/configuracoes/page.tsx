@@ -10,7 +10,8 @@ import OneDriveConfig from "./OneDriveConfig";
 import EntraConfig from "./EntraConfig";
 import DiscordConfig from "./DiscordConfig";
 import PrefichasConfig from "./PrefichasConfig";
-import { missaoInicialPrefichas } from "@/lib/prefichas";
+import FotosPrefichas from "./FotosPrefichas";
+import { missaoInicialPrefichas, prefichasConfigurada } from "@/lib/prefichas";
 import { webhookMascarado } from "@/lib/alertaDiscord";
 import { CANAIS, canal, destinoDoCanal } from "@/lib/canaisDiscord";
 import { urlsSugeridas } from "@/lib/entraConfig";
@@ -157,6 +158,12 @@ export default async function ConfiguracoesPage({
           temChave={Boolean(process.env.PREFICHAS_CHAVE)}
           missoes={await db.missao.findMany({ select: { id: true, nome: true }, orderBy: { id: "desc" } })}
           inicio={missaoInicialPrefichas()}
+        />
+        <FotosPrefichas
+          configurada={prefichasConfigurada()}
+          ultima={await db.sincronizacaoFotos
+            .findUnique({ where: { id: 1 } })
+            .then((u) => (u ? { em: u.em.toISOString(), fotos: u.fotos, erro: u.erro } : null))}
         />
       </section>
 

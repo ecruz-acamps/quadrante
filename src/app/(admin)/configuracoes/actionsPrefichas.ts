@@ -71,3 +71,19 @@ export async function desligarPrefichasAction(): Promise<EstadoPrefichas> {
   revalidatePath("/missoes");
   return { ok: "Integração com as pré-fichas desligada." };
 }
+
+// Fotos dos servos (foto da conta nas pré-fichas): busca agora, sem esperar a atualização automática de 6 em 6 horas
+export async function atualizarFotosAction(): Promise<EstadoPrefichas> {
+  await requireRole("SUPER");
+  const { sincronizarFotos } = await import("@/lib/fotosPrefichas");
+  const r = await sincronizarFotos();
+  revalidatePath("/configuracoes");
+  revalidatePath("/servos");
+  if (!r.ok) return { erro: r.erro };
+  return {
+    ok: `${r.fotos} ${r.fotos === 1 ? "servo com foto" : "servos com foto"}` +
+      (r.baixadas ? ` · ${r.baixadas} ${r.baixadas === 1 ? "foto nova ou trocada" : "fotos novas ou trocadas"}` : "") +
+      (r.removidas ? ` · ${r.removidas} ${r.removidas === 1 ? "removida" : "removidas"} (tirada nas pré-fichas)` : "") +
+      ".",
+  };
+}

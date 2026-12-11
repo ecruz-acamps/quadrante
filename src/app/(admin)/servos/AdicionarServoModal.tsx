@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { SETORES_SEM_ALERTA_CONSECUTIVO } from "@/lib/constants";
 import { Icon } from "./icons";
 import PopupCoordenacao from "./PopupCoordenacao";
+import FotoPessoa from "../FotoPessoa";
 import { ehCoordenacao } from "@/lib/coordenacaoEmAndamentoRegras";
 import { buscarPessoasGlobal, adicionarServoRapido, solicitarLiberacaoConflito } from "@/lib/actions";
 
@@ -195,7 +196,11 @@ export default function AdicionarServoModal({
 
             {selecionada ? (
               <div className="flex items-center justify-between rounded border border-[var(--sky)]/40 bg-[var(--paper)] px-3 py-2">
-                <div>
+                <div className="flex items-center gap-3">
+                  {selecionada.origem === "pessoa" && (
+                    <FotoPessoa pessoaId={selecionada.id} nome={selecionada.nome} versao={selecionada.fotoVersao} tamanho={56} />
+                  )}
+                  <div>
                   <div className="text-sm font-medium text-[var(--ink)]">{selecionada.nome}</div>
                   <div className="text-xs text-[var(--ink-soft)]">
                     {[selecionada.cidade, `${selecionada.missoes} missões`].filter(Boolean).join(" · ")}
@@ -205,6 +210,7 @@ export default function AdicionarServoModal({
                         ex-campista
                       </span>
                     )}
+                  </div>
                   </div>
                 </div>
                 <button
@@ -251,6 +257,9 @@ export default function AdicionarServoModal({
                           }`}
                         >
                           <div className="text-sm font-medium text-[var(--ink)] flex items-center gap-2">
+                            {p.origem === "pessoa" && p.fotoVersao && (
+                              <FotoPessoa pessoaId={p.id} nome={p.nome} versao={p.fotoVersao} tamanho={28} ampliar={false} />
+                            )}
                             {p.nome}
                             {p.origem === "campista" && (
                               <span className="text-[0.65rem] border border-[var(--sky)]/40 rounded px-1 py-px text-[var(--sky)]">
