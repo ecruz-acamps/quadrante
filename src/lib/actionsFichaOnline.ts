@@ -40,6 +40,10 @@ async function acessar(formData: FormData): Promise<{ error: string } | { ficha:
   const ficha = await fichaPelaContraSenha(db, missaoId, numero, texto(formData, "contraSenha"));
   if (!ficha) return { error: ERRO_ACESSO };
   limparLimite(chaveFicha);
+  // o número foi usado numa ficha de papel (ex.: a pessoa não conseguiu preencher pela internet)
+  if (ficha.status === "DISPONIVEL" && (await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { id: true } }))) {
+    return { error: "Este número já foi usado numa ficha de papel. Fale com o seu núcleo." };
+  }
   return { ficha, missao };
 }
 
@@ -195,8 +199,9 @@ export async function confirmarFichaOnlineAction(id: number, nucleoEscolhido: st
   const outra = await cpfEmOutraFicha(db, ficha.missaoId, ficha.numero, d.cpf);
   if (outra !== null) return { error: `Este CPF já está na ficha nº ${numeroFicha(outra)}. Confira antes de confirmar.` };
   const existente = await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId: ficha.missaoId, numero: ficha.numero } } });
-  if (existente && existente.cpf && existente.cpf.replace(/\D/g, "") !== d.cpf) {
-    return { error: `Já existe a ficha nº ${numeroFicha(ficha.numero)} de ${existente.nome} em Fichas, com outro CPF. Confira o número antes de confirmar.` };
+  // já existe ficha (de papel) com esse número: só atualiza se for a mesma pessoa (mesmo CPF); nunca sobrescreve outra
+  if (existente && existente.id !== ficha.neocampistaId && (existente.cpf ?? "").replace(/\D/g, "") !== d.cpf) {
+    return { error: `Já existe a ficha nº ${numeroFicha(ficha.numero)} de ${existente.nome} em Fichas (papel), com outro CPF. Confira o número antes de confirmar.` };
   }
   const campos = { ...dadosParaNeocampista(d), nucleo, observacao: existente?.observacao ?? "Ficha online" };
   const neo = existente

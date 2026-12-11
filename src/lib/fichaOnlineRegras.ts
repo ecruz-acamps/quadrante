@@ -290,3 +290,15 @@ export function mensagemDevolucao(nome: string, missaoNome: string, motivo: stri
     `Por favor, entre de novo em ${link} com o número da ficha e a contra-senha, corrija e envie. Obrigado!`,
   ].join("\n");
 }
+
+// ---------- ficha de papel x ficha online ----------
+// Quem não consegue preencher pela internet (ex.: pessoa idosa) faz a ficha de papel, cadastrada à mão em Fichas.
+// O número de papel não pode ser de uma ficha online já preenchida (enviada, devolvida ou confirmada): seria outra
+// pessoa com o mesmo nº. Número de ficha online ainda não preenchida pode: a de papel fica com ele e a contra-senha
+// daquele número deixa de abrir a ficha na internet.
+export function erroNumeroPapel(numero: number, online: { status: string; nome: string | null } | null): string | null {
+  if (!online || online.status === "DISPONIVEL") return null;
+  const quem = online.nome ? ` de ${online.nome}` : "";
+  const situacao = ROTULO_STATUS_FICHA[online.status as StatusFichaOnline]?.toLowerCase() ?? online.status;
+  return `O nº ${numeroFicha(numero)} já é a ficha online${quem} (${situacao}). Use outro número para a ficha de papel.`;
+}
