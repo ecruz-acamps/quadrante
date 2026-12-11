@@ -30,6 +30,7 @@ export type ServoReg = {
   missaoId: number;
   missaoNome: string;
   status: string; // ATIVO | RECUSOU | DESISTIU
+  encerrada: boolean; // missão já encerrada: só aí o ATIVO conta como "serviu"
   setor: string;
   funcao: string;
   confirmado: boolean;
@@ -38,9 +39,9 @@ export type ServoReg = {
 export type Linha = {
   campista: Campista;
   noAlvo: ServoReg | null; // registro do campista na missão alvo (qualquer status)
-  outrasMissoes: ServoReg[]; // registros ATIVO em outras missões
+  outrasMissoes: ServoReg[]; // missões servidas (ATIVO + encerrada) fora do alvo
   recusouAntes: boolean; // tem RECUSOU/DESISTIU em alguma missão
-  nuncaServiu: boolean; // nenhum ATIVO em lugar nenhum e fora do alvo
+  nuncaServiu: boolean; // nenhuma missão servida (ATIVO + encerrada) e fora do alvo
   avisoTelefone: string | null; // nome de outro servo do alvo com o mesmo celular (provável cônjuge)
   avisoParecido: string | null; // servo do alvo com mesmo primeiro e último nome, mas nome diferente
 };
@@ -65,9 +66,10 @@ export function cruzar(campistas: Campista[], servos: ServoReg[], alvoId: number
     const chave = normNome(campista.nome);
     const regs = porNome.get(chave) ?? [];
     const noAlvo = regs.find((r) => r.missaoId === alvoId) ?? null;
-    const outrasMissoes = regs.filter((r) => r.missaoId !== alvoId && r.status === "ATIVO");
+    const serviuEm = (r: ServoReg) => r.status === "ATIVO" && r.encerrada;
+    const outrasMissoes = regs.filter((r) => r.missaoId !== alvoId && serviuEm(r));
     const recusouAntes = regs.some((r) => r.status !== "ATIVO");
-    const nuncaServiu = !noAlvo && !regs.some((r) => r.status === "ATIVO");
+    const nuncaServiu = !noAlvo && !regs.some(serviuEm);
 
     const t = soDigitos(campista.celular);
     const mesmoTel = t.length >= 8 ? (alvoPorTel.get(t) ?? []).find((s) => normNome(s.nome) !== chave) : undefined;

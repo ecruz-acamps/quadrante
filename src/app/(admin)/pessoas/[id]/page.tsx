@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { edicaoDe } from "@/lib/missoes";
+import { ROTULO_SITUACAO, serviu, situacaoParticipacao } from "@/lib/serviu";
 import GeladeiraPainel from "./GeladeiraPainel";
 import { geladeiraAtiva, hojeSP, podeColocarNaGeladeira, podeTirarDaGeladeira, podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 
@@ -19,7 +20,7 @@ export default async function FichaPessoaPage({
     include: {
       servos: {
         include: {
-          missao: { select: { id: true, nome: true } },
+          missao: { select: { id: true, nome: true, encerradaEm: true } },
           tribosLideradas: { include: { tribo: { select: { nome: true } } } },
         },
       },
@@ -34,8 +35,11 @@ export default async function FichaPessoaPage({
   const participacoes = [...pessoa.servos].sort(
     (a, b) => edicaoDe(a.missao.nome) - edicaoDe(b.missao.nome) || a.missao.id - b.missao.id
   );
-  const setores = [...new Set(participacoes.map((s) => s.setor))];
-  const vezesLider = participacoes.filter((s) => s.tribosLideradas.length > 0).length;
+  // serviu = ATIVO numa missão encerrada; recusou/desistiu e missão em andamento não contam
+  const servidas = participacoes.filter(serviu);
+  const setores = [...new Set(servidas.map((s) => s.setor))];
+  const vezesLider = servidas.filter((s) => s.tribosLideradas.length > 0).length;
+  const naoServiu = participacoes.filter((s) => s.status === "RECUSOU" || s.status === "DESISTIU").length;
 
   const dados: [string, string | null][] = [
     ["Cidade", pessoa.cidade],
@@ -88,26 +92,29 @@ export default async function FichaPessoaPage({
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         <div className="stat-card">
-          <div className="stat-value">{participacoes.length}</div>
-          <div className="stat-label">{participacoes.length === 1 ? "Missão" : "Missões"}</div>
+          <div className="stat-value">{servidas.length}</div>
+          <div className="stat-label">{servidas.length === 1 ? "Missão servida" : "Missões servidas"}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">{setores.length}</div>
-          <div className="stat-label">{setores.length === 1 ? "Setor" : "Setores"}</div>
+          <div className="stat-label">{setores.length === 1 ? "Setor servido" : "Setores servidos"}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">{vezesLider}</div>
           <div className="stat-label">Vezes líder de tribo</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value">{participacoes.filter((s) => s.status === "ATIVO").length}</div>
-          <div className="stat-label">Participações ativas</div>
+          <div className="stat-value">{naoServiu}</div>
+          <div className="stat-label">Recusou / desistiu</div>
         </div>
       </div>
 
       <div className="card overflow-hidden">
         <div className="qd-card-head">
           Histórico de missões
+          <span className="ml-2 text-xs font-normal text-[var(--ink-soft)]/70">
+            conta como serviu só quem ficou ATIVO até a missão ser encerrada
+          </span>
         </div>
         <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -130,11 +137,12 @@ export default async function FichaPessoaPage({
                   {s.tribosLideradas.map((t) => t.tribo.nome).join(", ") || "—"}
                 </td>
                 <td className="px-4 py-2">
-                  {s.status === "ATIVO" ? (
-                    "Ativo"
-                  ) : (
-                    <span className="text-[var(--signal)]">{s.status}</span>
-                  )}
+                  {(() => {
+                    const sit = situacaoParticipacao(s);
+                    const cor =
+                      sit === "SERVIU" ? "text-green-800 font-medium" : sit === "EM_ANDAMENTO" ? "text-[var(--ink-soft)]" : "text-[var(--signal)]";
+                    return <span className={cor}>{ROTULO_SITUACAO[sit] ?? sit}</span>;
+                  })()}
                 </td>
               </tr>
             ))}

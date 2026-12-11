@@ -34,7 +34,7 @@ export default async function CruzamentosPage({
   const ids = missoes.map((m) => m.id);
   const [campistas, servosDb] = await Promise.all([
     db.neocampista.findMany({ where: { missaoId: origem.id }, orderBy: { numero: "asc" } }),
-    db.servo.findMany({ where: { missaoId: { in: ids } }, include: { pessoa: true, missao: { select: { nome: true } } } }),
+    db.servo.findMany({ where: { missaoId: { in: ids } }, include: { pessoa: true, missao: { select: { nome: true, encerradaEm: true } } } }),
   ]);
 
   const linhas = cruzar(
@@ -45,6 +45,7 @@ export default async function CruzamentosPage({
       missaoId: s.missaoId,
       missaoNome: s.missao.nome,
       status: s.status,
+      encerrada: s.missao.encerradaEm != null,
       setor: s.setor,
       funcao: s.funcao,
       confirmado: s.confirmado,

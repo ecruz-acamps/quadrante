@@ -1,10 +1,11 @@
 import { db } from "./db";
+import { ONDE_SERVIU } from "./serviu";
 import { FUNCOES_COORDENACAO, montarRelatorio, type Filtros } from "./relatorioCoordenacao";
 
-// busca no banco quem serviu (ATIVO) como coordenador, auxiliar ou apoio em qualquer missão e monta o relatório
+// busca no banco quem serviu (ATIVO numa missão encerrada) como coordenador, auxiliar ou apoio em qualquer missão e monta o relatório
 export async function carregarRelatorioCoordenacao(f: Filtros) {
   const servos = await db.servo.findMany({
-    where: { status: "ATIVO", funcao: { in: [...FUNCOES_COORDENACAO] } },
+    where: { ...ONDE_SERVIU, funcao: { in: [...FUNCOES_COORDENACAO] } },
     select: {
       pessoaId: true,
       setor: true,

@@ -153,11 +153,12 @@ export default async function Home() {
         </Link>
       </p>
 
-      {(usuario.role === "SUPER" || usuario.role === "ADMIN") && fichas > 0 && (
+      {(usuario.role === "SUPER" || usuario.role === "ADMIN") && (fichas > 0 || servos > 0) && (
         <EncerrarMissao
           missaoId={missao.id}
           missaoNome={missao.nome}
           neocampistas={fichas}
+          servos={servos}
           encerradaEm={missao.encerradaEm?.toISOString() ?? null}
           encerradaPor={missao.encerradaPor}
           podeEncerrar

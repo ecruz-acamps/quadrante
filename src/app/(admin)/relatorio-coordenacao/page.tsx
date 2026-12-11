@@ -78,7 +78,7 @@ export default async function RelatorioCoordenacaoPage({ searchParams }: { searc
       </div>
       <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
         Quem já foi <strong>coordenador, auxiliar ou apoio</strong> da missão (setor {SETOR_COORDENACAO_MISSAO}) e dos setores, em{" "}
-        <strong>todas as missões já cadastradas</strong> (de qualquer tipo e ano, não só a vigente). Conta só quem serviu de fato (não entram quem disse não ou desistiu).
+        <strong>todas as missões já cadastradas</strong> (de qualquer tipo e ano, não só a vigente). Conta só quem serviu de fato: ATIVO numa missão já encerrada (não entram quem disse não, quem desistiu nem missão em andamento).
       </p>
 
       <form className="card p-4 mb-6 flex flex-wrap items-end gap-3 text-sm">

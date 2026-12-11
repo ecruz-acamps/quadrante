@@ -1,6 +1,7 @@
 "use server";
 
 import { MSG_NOVO_SERVO, setorPermiteNovoServo } from "./novoServo";
+import { ONDE_SERVIU } from "./serviu";
 import { missoesEmAndamentoDe } from "./coordenacaoEmAndamento";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -209,7 +210,8 @@ function servoData(formData: FormData) {
 
 // sequência de missões mais recentes seguidas no mesmo setor (nunca ordenar por `ano`, usar edicaoDe)
 async function calcularSetorConsecutivo(pessoaId: number): Promise<{ setor: string; vezes: number } | null> {
-  const registros = await db.servo.findMany({ where: { pessoaId }, include: { missao: true } });
+  // só missões servidas (ATIVO até o encerramento): recusou, desistiu ou missão em andamento não contam
+  const registros = await db.servo.findMany({ where: { pessoaId, ...ONDE_SERVIU }, include: { missao: true } });
   if (!registros.length) return null;
   const ordenados = [...registros].sort((a, b) => edicaoDe(b.missao.nome) - edicaoDe(a.missao.nome));
   const setor = ordenados[0].setor;
@@ -240,7 +242,7 @@ export async function buscarPessoas(missaoId: number, nome: string) {
         orderBy: { missaoId: "desc" },
       });
       const repeticoesNoSetor = ultimoServo
-        ? await db.servo.count({ where: { pessoaId: p.id, setor: ultimoServo.setor } })
+        ? await db.servo.count({ where: { pessoaId: p.id, setor: ultimoServo.setor, ...ONDE_SERVIU } })
         : 0;
       const setorConsecutivo = await calcularSetorConsecutivo(p.id);
       return {
