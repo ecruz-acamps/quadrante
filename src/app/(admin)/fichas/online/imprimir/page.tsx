@@ -1,4 +1,4 @@
-import { getMissaoAtiva, requireUser } from "@/lib/auth";
+import { getMissaoAtiva, requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { linkFichaOnline } from "@/lib/fichaOnline";
 import { formatarContraSenha, numeroFicha } from "@/lib/fichaOnlineRegras";
@@ -6,7 +6,7 @@ import BotaoImprimir from "./BotaoImprimir";
 
 // cartões para recortar e entregar: nº da ficha, contra-senha e o endereço da ficha online
 export default async function ImprimirContraSenhas({ searchParams }: { searchParams: Promise<{ nucleo?: string }> }) {
-  await requireUser();
+  await requireRole("SUPER");
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
   const { nucleo } = await searchParams;

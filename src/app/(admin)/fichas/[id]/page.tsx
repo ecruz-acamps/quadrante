@@ -7,6 +7,8 @@ import ArquivoFicha from "../ArquivoFicha";
 import { lerPartes } from "@/lib/fichaArquivos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { lerDados } from "@/lib/fichaOnline";
+import DadosFichaOnline, { dataHora } from "../DadosFichaOnline";
 
 export default async function EditarFichaPage({
   params,
@@ -24,6 +26,12 @@ export default async function EditarFichaPage({
     include: { arquivos: { orderBy: [{ ordem: "asc" }, { id: "asc" }], select: { id: true, nome: true, url: true, partes: true } } },
   });
   if (!ficha) notFound();
+  // ficha online já confirmada pelo superadmin: os dados preenchidos pelo neocampista ficam visíveis aqui
+  const online = await db.fichaOnline.findFirst({
+    where: { neocampistaId: ficha.id, missaoId: ficha.missaoId, status: "CONFIRMADA" },
+    select: { dados: true, aceiteEm: true, ipEnvio: true, enviadaEm: true, confirmadaEm: true, confirmadaPor: true },
+  });
+  const dadosOnline = online ? lerDados(online.dados) : null;
 
   return (
     <div className="max-w-3xl">
@@ -52,6 +60,19 @@ export default async function EditarFichaPage({
         <FichaForm ficha={ficha} />
         <button className="btn-primary px-6 py-2">Salvar</button>
       </form>
+
+      {online && dadosOnline && (
+        <div id="ficha-online" className="mt-8 space-y-5 scroll-mt-6">
+          <div>
+            <h2 className="text-lg font-bold text-[var(--ink)]">Ficha online preenchida</h2>
+            <p className="text-sm text-[var(--ink-soft)]/80">
+              Enviada em {dataHora(online.enviadaEm)} · conferida em {dataHora(online.confirmadaEm)}
+              {online.confirmadaPor ? ` por ${online.confirmadaPor}` : ""}
+            </p>
+          </div>
+          <DadosFichaOnline dados={dadosOnline} aceiteEm={online.aceiteEm} ipEnvio={online.ipEnvio} />
+        </div>
+      )}
     </div>
   );
 }

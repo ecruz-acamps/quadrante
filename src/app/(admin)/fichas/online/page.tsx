@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getMissaoAtiva, requireUser } from "@/lib/auth";
+import { getMissaoAtiva, requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { excluirFichaOnlineAction, novaContraSenhaAction } from "@/lib/actionsFichaOnline";
 import { lerConferencia, linkFichaOnline } from "@/lib/fichaOnline";
@@ -16,7 +16,7 @@ const TOM_STATUS: Record<StatusFichaOnline, string> = {
 };
 
 export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string }> }) {
-  const usuario = await requireUser();
+  await requireRole("SUPER");
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
   const { status, nucleo } = await searchParams;
@@ -44,8 +44,8 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
         <div>
           <h1 className="page-title">Fichas online</h1>
           <p className="text-sm text-[var(--ink-soft)]/80">
-            Cada nº de ficha tem a sua contra-senha. O núcleo entrega o nº e a contra-senha ao neocampista, ele preenche pelo celular e a
-            secretaria confere.
+            Cada nº de ficha tem a sua contra-senha. O núcleo entrega o nº e a contra-senha ao neocampista, ele preenche pelo celular e o
+            superadmin confere. Só o superadmin vê esta tela; depois de confirmada, a ficha aparece em Fichas (Neocampistas) para todos.
           </p>
         </div>
         <span className="flex gap-2">
@@ -61,7 +61,6 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
       <PublicarFichaOnline
         missaoId={missao.id}
         publicada={missao.fichaOnlinePublicada}
-        podeMudar={usuario.role === "SUPER" || usuario.role === "ADMIN"}
         link={await linkFichaOnline(missao.cercoSlug)}
       />
 

@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { gerarFichasOnlineAction, publicarFichaOnlineAction } from "@/lib/actionsFichaOnline";
 import { NUCLEOS } from "@/lib/nucleos";
 
-export function PublicarFichaOnline({ missaoId, publicada, podeMudar, link }: { missaoId: number; publicada: boolean; podeMudar: boolean; link: string }) {
+export function PublicarFichaOnline({ missaoId, publicada, link }: { missaoId: number; publicada: boolean; link: string }) {
   const [pending, start] = useTransition();
   const [erro, setErro] = useState("");
   const [copiado, setCopiado] = useState(false);
@@ -14,21 +14,19 @@ export function PublicarFichaOnline({ missaoId, publicada, podeMudar, link }: { 
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${publicada ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}>
           {publicada ? "Ficha online aberta" : "Ficha online fechada"}
         </span>
-        {podeMudar && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const r = await publicarFichaOnlineAction(missaoId, !publicada);
-                setErro("error" in r && r.error ? r.error : "");
-              })
-            }
-            className={publicada ? "qd-btn qd-btn-ghost text-sm" : "btn-primary px-4 py-2 text-sm"}
-          >
-            {publicada ? "Fechar a ficha online" : "Abrir a ficha online"}
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const r = await publicarFichaOnlineAction(missaoId, !publicada);
+              setErro("error" in r && r.error ? r.error : "");
+            })
+          }
+          className={publicada ? "qd-btn qd-btn-ghost text-sm" : "btn-primary px-4 py-2 text-sm"}
+        >
+          {publicada ? "Fechar a ficha online" : "Abrir a ficha online"}
+        </button>
         {erro && <span className="text-sm text-[var(--signal)]">{erro}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
