@@ -5,7 +5,7 @@ import type { PrismaClient } from "@prisma/client";
 import { headers } from "next/headers";
 import { chamarPrefichas, prefichasParaMissao } from "./prefichas";
 import {
-  gerarContraSenha, normalizarContraSenha, TAMANHO_CONTRA_SENHA, type ConferenciaPrefichas, type DadosFichaOnline,
+  FICHA_ONLINE_LIBERADA, gerarContraSenha, normalizarContraSenha, TAMANHO_CONTRA_SENHA, type ConferenciaPrefichas, type DadosFichaOnline,
 } from "./fichaOnlineRegras";
 
 type Db = Pick<PrismaClient, "fichaOnline" | "neocampista">;
@@ -89,4 +89,14 @@ export async function linkFichaOnline(slug: string) {
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const proto = h.get("x-forwarded-proto") ?? (/^(localhost|127\.|192\.168\.|10\.)/.test(host) ? "http" : "https");
   return `${proto}://${host}/ficha/${slug}`;
+}
+
+// libera o nº da ficha online (desistência ou ficha excluída): mesma contra-senha, dados e selfie apagados.
+// true se havia uma ficha online preenchida com esse número.
+export async function liberarNumeroOnline(tx: Pick<PrismaClient, "fichaOnline" | "fichaOnlineSelfie">, missaoId: number, numero: number) {
+  const ficha = await tx.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { id: true, status: true } });
+  if (!ficha || ficha.status === "DISPONIVEL") return false;
+  await tx.fichaOnlineSelfie.deleteMany({ where: { fichaId: ficha.id } });
+  await tx.fichaOnline.update({ where: { id: ficha.id }, data: FICHA_ONLINE_LIBERADA });
+  return true;
 }

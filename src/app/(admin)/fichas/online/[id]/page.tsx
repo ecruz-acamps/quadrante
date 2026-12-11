@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { lerConferencia, lerDados, linkFichaOnline } from "@/lib/fichaOnline";
 import { numeroFicha, ROTULO_STATUS_FICHA, textoConferencia, type StatusFichaOnline } from "@/lib/fichaOnlineRegras";
 import ConferirFicha from "./ConferirFicha";
+import DesistiuFichaOnline from "./DesistiuFichaOnline";
 
 import DadosFichaOnline, { dataHora } from "../../DadosFichaOnline";
 import SelfieFicha from "../../SelfieFicha";
@@ -75,6 +76,17 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
         nucleo={ficha.nucleo}
         link={await linkFichaOnline(ficha.missao.cercoSlug)}
       />
+
+      {(ficha.status === "ENVIADA" || ficha.status === "DEVOLVIDA") && <DesistiuFichaOnline id={ficha.id} numero={numeroFicha(ficha.numero)} />}
+      {ficha.status === "CONFIRMADA" && ficha.neocampistaId && (
+        <p className="card p-4 text-sm text-[var(--ink-soft)]">
+          Se o campista desistir: use <strong>Desistiu</strong> (ou Excluir) na{" "}
+          <Link href={`/fichas/${ficha.neocampistaId}`} className="btn-link">
+            ficha em Fichas (Neocampistas)
+          </Link>
+          . O nº {numeroFicha(ficha.numero)} volta para cá como não preenchido, com a mesma contra-senha, para quem o núcleo mandar no lugar.
+        </p>
+      )}
 
       {d && <DadosFichaOnline dados={d} aceiteEm={ficha.aceiteEm} ipEnvio={ficha.ipEnvio} />}
     </div>

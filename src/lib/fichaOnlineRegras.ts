@@ -302,3 +302,11 @@ export function erroNumeroPapel(numero: number, online: { status: string; nome: 
   const situacao = ROTULO_STATUS_FICHA[online.status as StatusFichaOnline]?.toLowerCase() ?? online.status;
   return `O nº ${numeroFicha(numero)} já é a ficha online${quem} (${situacao}). Use outro número para a ficha de papel.`;
 }
+
+// Número liberado (o campista desistiu ou a ficha foi excluída): a ficha online volta a "não preenchida" com a MESMA
+// contra-senha (o cartão impresso continua valendo para quem o núcleo mandar no lugar) e sem nada da pessoa anterior.
+export const FICHA_ONLINE_LIBERADA = {
+  status: "DISPONIVEL",
+  nome: null, cpf: null, celular: null, dados: null, enviadaEm: null, ipEnvio: null, aceiteEm: null, prefichas: null,
+  motivoDevolucao: null, confirmadaEm: null, confirmadaPor: null, neocampistaId: null,
+} as const;

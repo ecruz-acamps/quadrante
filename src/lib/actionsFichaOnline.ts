@@ -11,7 +11,7 @@ import { nucleoAceito } from "./nucleos";
 import { lerSelfie, podeConferirFichaOnline } from "./selfie";
 import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
 import {
-  conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, novaContraSenha,
+  conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, liberarNumeroOnline, novaContraSenha,
 } from "./fichaOnline";
 import {
   dadosParaNeocampista, intervaloValido, numeroFicha, podeEditar, validarFichaOnline, type DadosFichaOnline,
@@ -223,5 +223,35 @@ export async function devolverFichaOnlineAction(id: number, motivo: string) {
   if (!m) return { error: "Escreva o que precisa ser corrigido." };
   await db.fichaOnline.update({ where: { id: ficha.id }, data: { status: "DEVOLVIDA", motivoDevolucao: m } });
   revalidatePath("/fichas/online");
+  return { ok: true };
+}
+
+// desistiu antes da conferência (ficha enviada ou devolvida, ainda não está em Fichas): registra a desistência e libera
+// o número com a mesma contra-senha, para o núcleo entregar o mesmo cartão a quem for no lugar
+export async function desistiuFichaOnlineAction(id: number, motivoBruto: string) {
+  const { usuario, ficha } = await fichaDaEquipe(id, false);
+  if (ficha.status !== "ENVIADA" && ficha.status !== "DEVOLVIDA") {
+    return { error: "Só para ficha preenchida e ainda não confirmada. Depois de confirmada, use Desistiu em Fichas (Neocampistas)." };
+  }
+  const motivo = String(motivoBruto ?? "").trim().replace(/\s+/g, " ");
+  if (motivo.length < 3) return { error: "Escreva o motivo da desistência." };
+  if (motivo.length > 500) return { error: "O motivo pode ter no máximo 500 caracteres." };
+  await db.$transaction(async (tx) => {
+    await tx.desistenciaNeocampista.create({
+      data: {
+        missaoId: ficha.missaoId,
+        numero: ficha.numero,
+        nucleo: ficha.nucleo ?? "—",
+        nome: ficha.nome ?? "(sem nome)",
+        cpf: ficha.cpf,
+        celular: ficha.celular,
+        motivo: `${motivo} (ficha online, antes da conferência)`,
+        desistiuPor: usuario.nome,
+      },
+    });
+    await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
+  });
+  revalidatePath("/fichas/online");
+  revalidatePath("/fichas");
   return { ok: true };
 }

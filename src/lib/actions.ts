@@ -15,6 +15,7 @@ import { podeAcessarMissao, acessoRegistros, exigirMissao, exigirRegistros } fro
 import { ehSetorLideres } from "./setorLideres";
 import { nucleoAceito, NUCLEOS } from "./nucleos";
 import { erroNumeroPapel } from "./fichaOnlineRegras";
+import { liberarNumeroOnline } from "./fichaOnline";
 import { lerAlvoAlerta, tribosProibidasPorLideres } from "./alertasTribo";
 import { renomearComprovante, situacaoPermitida } from "./comprovante";
 import { oneDrive } from "./oneDrive";
@@ -1124,14 +1125,20 @@ export async function excluirFicha(formData: FormData) {
 }
 
 // Apaga a ficha (alertas juntos) e manda os arquivos dela para a lixeira do OneDrive. "antes" roda na mesma transação.
+// Se a ficha veio da ficha online, o número volta a ficar livre lá, com a mesma contra-senha (ver liberarNumeroOnline).
 async function apagarFicha(id: number, antes?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
   const arquivos = await db.fichaArquivo.findMany({ where: { neocampistaId: id } });
-  const ficha = await db.neocampista.findUnique({ where: { id }, select: { comprovanteDriveId: true, comprovanteItemId: true } });
+  const ficha = await db.neocampista.findUnique({
+    where: { id },
+    select: { missaoId: true, numero: true, comprovanteDriveId: true, comprovanteItemId: true },
+  });
   await db.$transaction(async (tx) => {
     if (antes) await antes(tx);
     await tx.fichaAlerta.deleteMany({ where: { OR: [{ origemId: id }, { alvoId: id }] } });
     await tx.neocampista.delete({ where: { id } });
+    if (ficha) await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
   });
+  revalidatePath("/fichas/online");
   // os arquivos da ficha preenchida e as cópias da tribo vão para a lixeira do OneDrive (dá para recuperar lá)
   if (arquivos.length || ficha?.comprovanteItemId) {
     after(async () => {
