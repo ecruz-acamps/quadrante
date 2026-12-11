@@ -25,7 +25,7 @@ export const prefichasParaMissao = (missaoId: number) => prefichasConfigurada() 
 type Resposta<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
 export async function chamarPrefichas<T>(
-  metodo: "GET" | "PUT",
+  metodo: "GET" | "PUT" | "POST",
   caminho: string,
   corpo?: unknown,
   conf: { url?: string; chave?: string; timeoutMs?: number } = {},

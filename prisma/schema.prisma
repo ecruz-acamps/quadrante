@@ -61,6 +61,40 @@ model Missao {
   prefichasErro           String?   // última falha ao falar com as pré-fichas (null = em dia)
   prefichasEnviadoEm      DateTime? // último envio dos neocampistas (Liberar Evangelização)
   prefichasRelatorio      String?   // JSON do relatório do último envio
+  // ficha de inscrição online (/ficha/[cercoSlug]), no lugar da ficha de papel; ver src/lib/fichaOnline*.ts
+  fichaOnlinePublicada Boolean @default(false)
+  fichasOnline         FichaOnline[]
+}
+
+// Ficha de inscrição online: cada nº de ficha tem uma contra-senha entregue pelo núcleo ao neocampista.
+// DISPONIVEL (ninguém preencheu) -> ENVIADA (aguarda a secretaria) -> CONFIRMADA (virou Neocampista);
+// DEVOLVIDA = a secretaria pediu correção (o neocampista edita e envia de novo).
+model FichaOnline {
+  id          Int      @id @default(autoincrement())
+  missaoId    Int
+  numero      Int
+  contraSenha String // mostrada à equipe para entregar ao neocampista (não é senha de conta)
+  nucleo      String?
+  status      String   @default("DISPONIVEL")
+  criadaEm    DateTime @default(now())
+
+  nome       String?
+  cpf        String?
+  celular    String?
+  dados      String? // JSON com tudo o que foi preenchido (ver fichaOnlineRegras.ts)
+  enviadaEm  DateTime?
+  ipEnvio    String?
+  aceiteEm   DateTime? // aceite digital dos termos (saúde, LGPD, uso de imagem)
+  prefichas  String? // JSON da conferência do CPF nas pré-fichas
+  motivoDevolucao String?
+  confirmadaEm  DateTime?
+  confirmadaPor String?
+  neocampistaId Int?
+
+  missao Missao @relation(fields: [missaoId], references: [id])
+
+  @@unique([missaoId, numero])
+  @@index([missaoId, status])
 }
 
 // vínculo de acesso: quais missões um usuário ADMIN pode ver/editar (SUPER não usa isso)
