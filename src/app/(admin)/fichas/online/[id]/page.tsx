@@ -80,7 +80,7 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
       {(ficha.status === "ENVIADA" || ficha.status === "DEVOLVIDA") && <DesistiuFichaOnline id={ficha.id} numero={numeroFicha(ficha.numero)} />}
       {ficha.status === "CONFIRMADA" && ficha.neocampistaId && (
         <p className="card p-4 text-sm text-[var(--ink-soft)]">
-          Se o campista desistir: use <strong>Desistiu</strong> (ou Excluir) na{" "}
+          Se o campista desistir, use <strong>Desistiu</strong>; para apagar a ficha, use <strong>Excluir</strong> na{" "}
           <Link href={`/fichas/${ficha.neocampistaId}`} className="btn-link">
             ficha em Fichas (Neocampistas)
           </Link>

@@ -255,3 +255,15 @@ export async function desistiuFichaOnlineAction(id: number, motivoBruto: string)
   revalidatePath("/fichas");
   return { ok: true };
 }
+
+// apagar o preenchimento (teste, envio por engano): a ficha volta em branco com a mesma contra-senha, sem registrar
+// desistência. Ficha já confirmada: apaga-se em Fichas (Neocampistas) com Excluir, que libera o número do mesmo jeito.
+export async function apagarPreenchimentoFichaOnlineAction(id: number) {
+  const { ficha } = await fichaDaEquipe(id, false);
+  if (ficha.status !== "ENVIADA" && ficha.status !== "DEVOLVIDA") {
+    return { error: "Só para ficha preenchida e ainda não confirmada. Depois de confirmada, use Excluir em Fichas (Neocampistas)." };
+  }
+  await db.$transaction((tx) => liberarNumeroOnline(tx, ficha.missaoId, ficha.numero));
+  revalidatePath("/fichas/online");
+  return { ok: true };
+}

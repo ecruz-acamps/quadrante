@@ -20,13 +20,13 @@ const TOM_STATUS: Record<StatusFichaOnline, string> = {
   CONFIRMADA: "bg-emerald-100 text-emerald-900",
 };
 
-export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string; liberado?: string }> }) {
+export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string; liberado?: string; apagada?: string }> }) {
   const usuario = await requireUser();
   // a conferência é de SUPER, ADMIN e secretaria; criar as fichas (contra-senhas, abrir/fechar, excluir) só do SUPER
   const isSuper = usuario.role === "SUPER";
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
-  const { status, nucleo, liberado } = await searchParams;
+  const { status, nucleo, liberado, apagada } = await searchParams;
   const filtroStatus = STATUS_FICHA_ONLINE.includes(status as StatusFichaOnline) ? (status as StatusFichaOnline) : undefined;
 
   const todas = await db.fichaOnline.findMany({ where: { missaoId: missao.id }, orderBy: { numero: "asc" } });
@@ -84,6 +84,12 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
         <p role="status" className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
           ✓ Desistência registrada e o nº {liberado} foi liberado. A contra-senha continua a mesma: o núcleo pode entregar o mesmo cartão a
           quem for no lugar.
+        </p>
+      )}
+
+      {apagada && /^\d{1,4}$/.test(apagada) && (
+        <p role="status" className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+          ✓ O preenchimento da ficha nº {apagada} foi apagado. Ela voltou em branco, com a mesma contra-senha.
         </p>
       )}
 
