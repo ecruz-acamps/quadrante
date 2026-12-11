@@ -293,6 +293,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
   const pessoas = await db.pessoa.findMany({
     where: { nome: { contains: t } },
     take: 10,
+    include: { foto: { select: { versao: true } } },
   });
   const contagens = await db.servo.groupBy({
     by: ["pessoaId"],
@@ -313,6 +314,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
       origem: "pessoa" as const,
       id: p.id,
       nome: p.nome,
+      fotoVersao: p.foto?.versao ?? null,
       cidade: p.cidade,
       missoes: missoesPorPessoa.get(p.id) ?? 0,
       jaEhServoNaMissao: statusNaMissao.has(p.id),
@@ -343,6 +345,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
       origem: "campista" as const,
       id: c.id,
       nome: c.nome,
+      fotoVersao: null,
       cidade: c.cidade,
       missoes: 0,
       jaEhServoNaMissao: false,

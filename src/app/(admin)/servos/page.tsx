@@ -1,3 +1,6 @@
+import { after } from "next/server";
+import FotoPessoa from "../FotoPessoa";
+import { sincronizarFotosSeVencida } from "@/lib/fotosPrefichas";
 import Link from "next/link";
 import { geladeirasAtivas } from "@/lib/geladeira";
 import { dataBR } from "@/lib/geladeiraRegras";
@@ -33,11 +36,6 @@ function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode
   );
 }
 
-function iniciais(nome: string) {
-  const p = nome.trim().split(/\s+/);
-  return ((p[0]?.[0] ?? "") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
-}
-
 export default async function ServosPage({
   searchParams,
 }: {
@@ -47,6 +45,8 @@ export default async function ServosPage({
   const { setor, q, ref } = await searchParams;
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
+  // fotos das pré-fichas: atualiza em segundo plano (no máximo a cada 6 horas), sem a tela esperar
+  after(sincronizarFotosSeVencida);
 
   const servos = await db.servo.findMany({
     where: {
@@ -55,7 +55,7 @@ export default async function ServosPage({
       setor: setor || undefined,
       pessoa: q ? { nome: { contains: q } } : undefined,
     },
-    include: { pessoa: true },
+    include: { pessoa: { include: { foto: { select: { versao: true } } } } },
     orderBy: [{ setor: "asc" }, { pessoa: { nome: "asc" } }],
   });
 
@@ -243,9 +243,7 @@ export default async function ServosPage({
                   >
                     <div className="col-span-2 flex min-w-0 items-center gap-3 @4xl:col-span-1">
                       <MoverServo servoId={s.id} nome={s.pessoa.nome} setorAtual={s.setor} />
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-xs font-semibold text-[var(--ink)]">
-                        {iniciais(s.pessoa.nome)}
-                      </span>
+                      <FotoPessoa pessoaId={s.pessoaId} nome={s.pessoa.nome} versao={s.pessoa.foto?.versao} tamanho={40} />
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <Link
                           href={`/pessoas/${s.pessoaId}`}

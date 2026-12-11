@@ -127,6 +127,7 @@ model Pessoa {
   servos Servo[]
   liberacoesConflito LiberacaoConflitoServo[]
   geladeiras GeladeiraPessoa[]
+  foto       PessoaFoto?
 }
 
 model Servo {
@@ -482,4 +483,27 @@ model GeladeiraPessoa {
   pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
 
   @@index([pessoaId])
+}
+
+// foto da conta da pessoa no sistema de pré-fichas (para reconhecer os servos pelo rosto); só JPEG de até 300 KB.
+// Atualizada pela sincronização de fotos (fotosPrefichas.ts): some daqui quando some de lá.
+model PessoaFoto {
+  pessoaId       Int      @id
+  dados          Bytes
+  versao         String   // atualizado_em da foto nas pré-fichas (ms): muda quando a pessoa troca a foto
+  participanteId Int      // conta nas pré-fichas
+  por            String   // cpf | nome_telefone (como a conta foi encontrada)
+  atualizadaEm   DateTime @updatedAt
+
+  pessoa Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+}
+
+// última sincronização das fotos com as pré-fichas (uma linha só, id 1)
+model SincronizacaoFotos {
+  id        Int      @id @default(1)
+  em        DateTime
+  fotos     Int      @default(0)
+  baixadas  Int      @default(0)
+  removidas Int      @default(0)
+  erro      String?
 }
