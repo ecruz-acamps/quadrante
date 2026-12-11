@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statusValido, podeMarcarServo, dadosDoStatus, normalizarRole, camisetaValida, podeUsarEvangelizacao, rotaPermitidaServoSecretaria, MOTIVO_MAX } from "./coordenador";
+import { statusValido, podeMarcarServo, dadosDoStatus, normalizarRole, camisetaValida, podeUsarEvangelizacao, rotaPermitidaServoSecretaria, ROTAS_SERVO_SECRETARIA, MOTIVO_MAX } from "./coordenador";
 
 test("statusValido aceita só os três status exatos", () => {
   for (const s of ["ATIVO", "RECUSOU", "DESISTIU"]) assert.equal(statusValido(s), true);
@@ -77,4 +77,9 @@ test("rotaPermitidaServoSecretaria: só servos, formação, tribos e fichas (e s
   for (const no of ["/", "/financeiro", "/usuarios", "/servosx", "/fichas-x", "/gerador-fichas", "/pessoas/1", "/api/backup", "/api/versao", "/api/fichasx", "", null, undefined]) {
     assert.equal(rotaPermitidaServoSecretaria(no), false, String(no));
   }
+});
+
+test("secretaria entra na conferência das fichas online e na selfie", () => {
+  for (const ok of ["/fichas/online", "/fichas/online/7", "/api/fichas/online/7/selfie"]) assert.ok(rotaPermitidaServoSecretaria(ok), ok);
+  assert.ok(ROTAS_SERVO_SECRETARIA.some(([r]) => r === "/fichas/online"));
 });

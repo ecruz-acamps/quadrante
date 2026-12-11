@@ -8,6 +8,8 @@ import { exigirMissao } from "./autorizacao";
 import { excedeuLimite, ipDoCliente, limparLimite } from "./rateLimit";
 import { alertar } from "./notificacoes";
 import { nucleoAceito } from "./nucleos";
+import { lerSelfie, podeConferirFichaOnline } from "./selfie";
+import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
 import {
   conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, novaContraSenha,
 } from "./fichaOnline";
@@ -21,7 +23,7 @@ const ERRO_ACESSO = "Número da ficha ou contra-senha não confere. Confira com 
 // ---------- público (/ficha/[slug]) ----------
 
 export type AcessoFicha =
-  | { ok: true; numero: number; contraSenha: string; status: string; dados: DadosFichaOnline | null; motivoDevolucao: string | null }
+  | { ok: true; numero: number; contraSenha: string; status: string; dados: DadosFichaOnline | null; motivoDevolucao: string | null; temSelfie: boolean }
   | { ok?: false; error: string };
 
 async function acessar(formData: FormData): Promise<{ error: string } | { ficha: NonNullable<Awaited<ReturnType<typeof fichaPelaContraSenha>>>; missao: { id: number; nome: string } }> {
@@ -53,7 +55,19 @@ export async function entrarFichaOnline(_prev: unknown, formData: FormData): Pro
     status: ficha.status,
     dados: lerDados(ficha.dados),
     motivoDevolucao: ficha.status === "DEVOLVIDA" ? ficha.motivoDevolucao : null,
+    temSelfie: Boolean(await db.fichaOnlineSelfie.findUnique({ where: { fichaId: ficha.id }, select: { fichaId: true } })),
   };
+}
+
+// busca de CEP para a ficha pública (sem login): só com a ficha online aberta e com limite por endereço
+export async function buscarCepFichaOnline(missaoId: number, texto: string): Promise<ResultadoCep | { tipo: "invalido" }> {
+  const cep = cepDeTexto(String(texto ?? ""));
+  if (!cep) return { tipo: "invalido" };
+  const ip = await ipDoCliente();
+  if (excedeuLimite(`fichaonline:cep:${ip}`, 30, 10 * 60_000)) return { tipo: "falhou" };
+  const missao = await db.missao.findUnique({ where: { id: Number(missaoId) || 0 }, select: { fichaOnlinePublicada: true } });
+  if (!missao?.fichaOnlinePublicada) return { tipo: "falhou" };
+  return buscarCepServicos(cep);
 }
 
 export type EnvioFicha = { ok: true; nome: string } | { ok?: false; error: string; erros?: Record<string, string> };
@@ -65,13 +79,26 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
   if (!podeEditar(ficha.status)) return { error: "Esta ficha já foi confirmada pela secretaria e não pode mais ser alterada." };
 
   const v = validarFichaOnline((k) => texto(formData, k));
-  if (!v.ok) return { error: "Confira os campos destacados.", erros: v.erros };
+  // selfie obrigatória: na primeira vez precisa vir; ao reenviar, só se quiser trocar
+  const selfie = await lerSelfie(formData.get("selfie"));
+  const jaTemSelfie = selfie.ok === null && Boolean(await db.fichaOnlineSelfie.findUnique({ where: { fichaId: ficha.id }, select: { fichaId: true } }));
+  const erroSelfie = selfie.ok === false ? selfie.erro : selfie.ok === null && !jaTemSelfie ? "Envie a sua selfie." : null;
+  if (!v.ok || erroSelfie) {
+    return { error: "Confira os campos destacados.", erros: { ...(v.ok ? {} : v.erros), ...(erroSelfie ? { selfie: erroSelfie } : {}) } };
+  }
   const d = v.dados;
   const outra = await cpfEmOutraFicha(db, missao.id, ficha.numero, d.cpf);
   if (outra !== null) return { error: `Este CPF já está na ficha nº ${numeroFicha(outra)} deste acampamento. Fale com o seu núcleo.`, erros: { cpf: "CPF já usado em outra ficha." } };
 
   const conferencia = await conferirCpfPrefichas(missao.id, d.cpf);
   const agora = new Date();
+  if (selfie.ok) {
+    await db.fichaOnlineSelfie.upsert({
+      where: { fichaId: ficha.id },
+      create: { fichaId: ficha.id, dados: selfie.jpeg },
+      update: { dados: selfie.jpeg },
+    });
+  }
   await db.fichaOnline.update({
     where: { id: ficha.id },
     data: {
@@ -92,25 +119,21 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
     alertar(
       "quadrante",
       `📝 Ficha online nº ${numeroFicha(ficha.numero)} ${ficha.status === "DISPONIVEL" ? "recebida" : "reenviada"}`,
-      `${d.nome} enviou a ficha de inscrição do ${missao.nome}. Aguardando a conferência do superadmin (Fichas online).`,
+      `${d.nome} enviou a ficha de inscrição do ${missao.nome}. Aguardando a conferência da secretaria (Fichas online).`,
     ),
   );
   return { ok: true, nome: d.nome };
 }
 
-// ---------- superadmin (Fichas › Fichas online) ----------
-// a divisão por núcleo, as contra-senhas e a conferência são só do SUPER; ADMIN e secretaria veem a ficha já
-// confirmada em Fichas (Neocampistas)
-const SO_SUPER = "Só o superadmin mexe nas fichas online.";
+// ---------- equipe (Fichas › Fichas online) ----------
+// criar as fichas (gerar e trocar contra-senhas, excluir número, abrir/fechar a ficha online) é só do SUPER;
+// a conferência (confirmar ou devolver) é do SUPER, do ADMIN e da secretaria, nas missões a que têm acesso
+const SO_SUPER = "Só o superadmin cria as fichas online e as contra-senhas.";
+const SEM_CONFERENCIA = "Seu perfil não confere fichas online.";
 
-async function exigirSuper() {
+async function fichaDaEquipe(id: number, soSuper: boolean) {
   const usuario = await requireUser();
-  if (usuario.role !== "SUPER") throw new Error(SO_SUPER);
-  return usuario;
-}
-
-async function fichaDaEquipe(id: number) {
-  const usuario = await exigirSuper();
+  if (soSuper ? usuario.role !== "SUPER" : !podeConferirFichaOnline(usuario.role)) throw new Error(soSuper ? SO_SUPER : SEM_CONFERENCIA);
   const ficha = await db.fichaOnline.findUnique({ where: { id }, include: { missao: { select: { id: true, nome: true } } } });
   if (!ficha) throw new Error("Ficha não encontrada.");
   await exigirMissao(usuario, ficha.missaoId);
@@ -148,14 +171,14 @@ export async function gerarFichasOnlineAction(_prev: unknown, formData: FormData
 }
 
 export async function novaContraSenhaAction(formData: FormData) {
-  const { ficha } = await fichaDaEquipe(Number(formData.get("id")));
+  const { ficha } = await fichaDaEquipe(Number(formData.get("id")), true);
   if (ficha.status === "CONFIRMADA") throw new Error("Ficha já confirmada.");
   await db.fichaOnline.update({ where: { id: ficha.id }, data: { contraSenha: novaContraSenha() } });
   revalidatePath("/fichas/online");
 }
 
 export async function excluirFichaOnlineAction(formData: FormData) {
-  const { ficha } = await fichaDaEquipe(Number(formData.get("id")));
+  const { ficha } = await fichaDaEquipe(Number(formData.get("id")), true);
   if (ficha.status !== "DISPONIVEL") throw new Error("Só dá para excluir número que ninguém preencheu.");
   await db.fichaOnline.delete({ where: { id: ficha.id } });
   revalidatePath("/fichas/online");
@@ -163,7 +186,7 @@ export async function excluirFichaOnlineAction(formData: FormData) {
 
 // confirmar: a ficha vira (ou atualiza) o neocampista de mesmo número em Fichas
 export async function confirmarFichaOnlineAction(id: number, nucleoEscolhido: string) {
-  const { usuario, ficha } = await fichaDaEquipe(id);
+  const { usuario, ficha } = await fichaDaEquipe(id, false);
   if (ficha.status !== "ENVIADA") return { error: "Só dá para confirmar uma ficha enviada e ainda não conferida." };
   const d = lerDados(ficha.dados);
   if (!d) return { error: "Ficha sem dados." };
@@ -189,7 +212,7 @@ export async function confirmarFichaOnlineAction(id: number, nucleoEscolhido: st
 }
 
 export async function devolverFichaOnlineAction(id: number, motivo: string) {
-  const { ficha } = await fichaDaEquipe(id);
+  const { ficha } = await fichaDaEquipe(id, false);
   if (ficha.status !== "ENVIADA") return { error: "Só dá para devolver uma ficha enviada e ainda não conferida." };
   const m = motivo.trim().slice(0, 500);
   if (!m) return { error: "Escreva o que precisa ser corrigido." };

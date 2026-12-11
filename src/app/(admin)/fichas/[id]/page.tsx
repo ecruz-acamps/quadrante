@@ -9,6 +9,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { lerDados } from "@/lib/fichaOnline";
 import DadosFichaOnline, { dataHora } from "../DadosFichaOnline";
+import SelfieFicha from "../SelfieFicha";
+import { podeVerSelfie } from "@/lib/selfie";
 
 export default async function EditarFichaPage({
   params,
@@ -26,10 +28,10 @@ export default async function EditarFichaPage({
     include: { arquivos: { orderBy: [{ ordem: "asc" }, { id: "asc" }], select: { id: true, nome: true, url: true, partes: true } } },
   });
   if (!ficha) notFound();
-  // ficha online já confirmada pelo superadmin: os dados preenchidos pelo neocampista ficam visíveis aqui
+  // ficha online já conferida e confirmada (SUPER, ADMIN ou secretaria): os dados preenchidos pelo neocampista ficam visíveis aqui
   const online = await db.fichaOnline.findFirst({
     where: { neocampistaId: ficha.id, missaoId: ficha.missaoId, status: "CONFIRMADA" },
-    select: { dados: true, aceiteEm: true, ipEnvio: true, enviadaEm: true, confirmadaEm: true, confirmadaPor: true },
+    select: { id: true, selfie: { select: { atualizadaEm: true } }, dados: true, aceiteEm: true, ipEnvio: true, enviadaEm: true, confirmadaEm: true, confirmadaPor: true },
   });
   const dadosOnline = online ? lerDados(online.dados) : null;
 
@@ -70,6 +72,7 @@ export default async function EditarFichaPage({
               {online.confirmadaPor ? ` por ${online.confirmadaPor}` : ""}
             </p>
           </div>
+          {podeVerSelfie(usuario.role) && <SelfieFicha fichaOnlineId={online.id} nome={ficha.nome} versao={online.selfie?.atualizadaEm} />}
           <DadosFichaOnline dados={dadosOnline} aceiteEm={online.aceiteEm} ipEnvio={online.ipEnvio} />
         </div>
       )}

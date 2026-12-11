@@ -53,6 +53,7 @@ export const ROTAS_SERVO_SECRETARIA = [
   ["/formacao", "Formação"],
   ["/tribos", "Tribos"],
   ["/fichas", "Fichas (Neocampistas)"],
+  ["/fichas/online", "Fichas online"],
 ] as const;
 
 // endereços internos que as telas acima usam (envio da ficha e do comprovante, busca de CEP): sem eles, a secretaria

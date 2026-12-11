@@ -92,9 +92,20 @@ model FichaOnline {
   neocampistaId Int?
 
   missao Missao @relation(fields: [missaoId], references: [id])
+  selfie FichaOnlineSelfie?
 
   @@unique([missaoId, numero])
   @@index([missaoId, status])
+}
+
+// selfie obrigatória da ficha online (JPEG limpo, até 300 KB), em tabela à parte para as listas não carregarem a
+// imagem. Só SUPER, ADMIN e secretaria veem (ver lib/selfie.ts).
+model FichaOnlineSelfie {
+  fichaId      Int      @id
+  dados        Bytes
+  atualizadaEm DateTime @updatedAt
+
+  ficha FichaOnline @relation(fields: [fichaId], references: [id], onDelete: Cascade)
 }
 
 // vínculo de acesso: quais missões um usuário ADMIN pode ver/editar (SUPER não usa isso)

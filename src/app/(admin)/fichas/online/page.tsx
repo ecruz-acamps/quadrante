@@ -1,10 +1,15 @@
 import Link from "next/link";
-import { getMissaoAtiva, requireRole } from "@/lib/auth";
+import { getMissaoAtiva, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { excluirFichaOnlineAction, novaContraSenhaAction } from "@/lib/actionsFichaOnline";
 import { lerConferencia, linkFichaOnline } from "@/lib/fichaOnline";
 import {
-  formatarContraSenha, numeroFicha, ROTULO_STATUS_FICHA, STATUS_FICHA_ONLINE, textoConferencia, type StatusFichaOnline,
+  formatarContraSenha,
+  numeroFicha,
+  ROTULO_STATUS_FICHA,
+  STATUS_FICHA_ONLINE,
+  textoConferencia,
+  type StatusFichaOnline,
 } from "@/lib/fichaOnlineRegras";
 import { GerarContraSenhas, PublicarFichaOnline } from "./ControlesFichaOnline";
 
@@ -16,7 +21,9 @@ const TOM_STATUS: Record<StatusFichaOnline, string> = {
 };
 
 export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string }> }) {
-  await requireRole("SUPER");
+  const usuario = await requireUser();
+  // a conferência é de SUPER, ADMIN e secretaria; criar as fichas (contra-senhas, abrir/fechar, excluir) só do SUPER
+  const isSuper = usuario.role === "SUPER";
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
   const { status, nucleo } = await searchParams;
@@ -44,37 +51,54 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
         <div>
           <h1 className="page-title">Fichas online</h1>
           <p className="text-sm text-[var(--ink-soft)]/80">
-            Cada nº de ficha tem a sua contra-senha. O núcleo entrega o nº e a contra-senha ao neocampista, ele preenche pelo celular e o
-            superadmin confere. Só o superadmin vê esta tela; depois de confirmada, a ficha aparece em Fichas (Neocampistas) para todos.
+            Cada nº de ficha tem a sua contra-senha. O núcleo entrega o nº e a contra-senha ao neocampista, ele preenche pelo celular e a
+            secretaria (ou o admin) confere. Só o superadmin cria as fichas e as contra-senhas; depois de confirmada, a ficha aparece em
+            Fichas (Neocampistas).
           </p>
         </div>
         <span className="flex gap-2">
-          <Link href={`/fichas/online/imprimir${nucleo ? `?nucleo=${encodeURIComponent(nucleo)}` : ""}`} className="qd-btn qd-btn-ghost text-sm">
-            Imprimir contra-senhas
-          </Link>
+          {isSuper && (
+            <Link
+              href={`/fichas/online/imprimir${nucleo ? `?nucleo=${encodeURIComponent(nucleo)}` : ""}`}
+              className="qd-btn qd-btn-ghost text-sm"
+            >
+              Imprimir contra-senhas
+            </Link>
+          )}
           <Link href="/fichas" className="qd-btn qd-btn-ghost text-sm">
             Voltar para Fichas
           </Link>
         </span>
       </div>
 
-      <PublicarFichaOnline
-        missaoId={missao.id}
-        publicada={missao.fichaOnlinePublicada}
-        link={await linkFichaOnline(missao.cercoSlug)}
-      />
+      {isSuper && (
+        <>
+          <PublicarFichaOnline
+            missaoId={missao.id}
+            publicada={missao.fichaOnlinePublicada}
+            link={await linkFichaOnline(missao.cercoSlug)}
+          />
 
-      <div>
-        <h2 className="mb-2 font-bold">Gerar contra-senhas</h2>
-        <GerarContraSenhas missaoId={missao.id} proximo={maxNumero + 1} />
-      </div>
+          <div>
+            <h2 className="mb-2 font-bold">Gerar contra-senhas</h2>
+            <GerarContraSenhas missaoId={missao.id} proximo={maxNumero + 1} />
+          </div>
+        </>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Link href={filtro()} className={`rounded-full px-3 py-1 ${!filtroStatus ? "bg-[var(--ink)] text-[var(--paper)]" : "bg-[var(--paper)]"}`}>
+        <Link
+          href={filtro()}
+          className={`rounded-full px-3 py-1 ${!filtroStatus ? "bg-[var(--ink)] text-[var(--paper)]" : "bg-[var(--paper)]"}`}
+        >
           Todas ({todas.length})
         </Link>
         {STATUS_FICHA_ONLINE.map((s) => (
-          <Link key={s} href={filtro(s)} className={`rounded-full px-3 py-1 ${filtroStatus === s ? "bg-[var(--ink)] text-[var(--paper)]" : TOM_STATUS[s]}`}>
+          <Link
+            key={s}
+            href={filtro(s)}
+            className={`rounded-full px-3 py-1 ${filtroStatus === s ? "bg-[var(--ink)] text-[var(--paper)]" : TOM_STATUS[s]}`}
+          >
             {ROTULO_STATUS_FICHA[s]} ({contagem[s]})
           </Link>
         ))}
@@ -99,7 +123,7 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
               <tr>
                 <th className="px-4 py-2 text-left">Nº</th>
                 <th className="px-4 py-2 text-left">Núcleo</th>
-                <th className="px-4 py-2 text-left">Contra-senha</th>
+                {isSuper && <th className="px-4 py-2 text-left">Contra-senha</th>}
                 <th className="px-4 py-2 text-left">Situação</th>
                 <th className="px-4 py-2 text-left">Nome</th>
                 <th className="px-4 py-2 text-left">Pré-ficha</th>
@@ -114,9 +138,11 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
                   <tr key={f.id}>
                     <td className="px-4 py-2 font-[var(--font-plex-mono)]">{numeroFicha(f.numero)}</td>
                     <td className="px-4 py-2">{f.nucleo ?? "—"}</td>
-                    <td className="px-4 py-2 font-[var(--font-plex-mono)] tracking-wider">
-                      {f.status === "CONFIRMADA" ? "—" : formatarContraSenha(f.contraSenha)}
-                    </td>
+                    {isSuper && (
+                      <td className="px-4 py-2 font-[var(--font-plex-mono)] tracking-wider">
+                        {f.status === "CONFIRMADA" ? "—" : formatarContraSenha(f.contraSenha)}
+                      </td>
+                    )}
                     <td className="px-4 py-2">
                       <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TOM_STATUS[st] ?? ""}`}>
                         {ROTULO_STATUS_FICHA[st] ?? f.status}
@@ -124,20 +150,26 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
                     </td>
                     <td className="px-4 py-2">{f.nome ?? "—"}</td>
                     <td className="px-4 py-2 text-xs">
-                      {conf && <span className={conf.tom === "ok" ? "text-emerald-800" : "text-amber-800"} title={conf.texto}>{conf.tom === "ok" ? "✓ confere" : "⚠ conferir"}</span>}
+                      {conf && (
+                        <span className={conf.tom === "ok" ? "text-emerald-800" : "text-amber-800"} title={conf.texto}>
+                          {conf.tom === "ok" ? "✓ confere" : "⚠ conferir"}
+                        </span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">
                       {f.status === "DISPONIVEL" ? (
-                        <span className="inline-flex gap-3">
-                          <form action={novaContraSenhaAction}>
-                            <input type="hidden" name="id" value={f.id} />
-                            <button className="btn-link text-xs">Nova contra-senha</button>
-                          </form>
-                          <form action={excluirFichaOnlineAction}>
-                            <input type="hidden" name="id" value={f.id} />
-                            <button className="btn-link text-xs text-[var(--signal)]">Excluir</button>
-                          </form>
-                        </span>
+                        isSuper && (
+                          <span className="inline-flex gap-3">
+                            <form action={novaContraSenhaAction}>
+                              <input type="hidden" name="id" value={f.id} />
+                              <button className="btn-link text-xs">Nova contra-senha</button>
+                            </form>
+                            <form action={excluirFichaOnlineAction}>
+                              <input type="hidden" name="id" value={f.id} />
+                              <button className="btn-link text-xs text-[var(--signal)]">Excluir</button>
+                            </form>
+                          </span>
+                        )
                       ) : (
                         <Link href={`/fichas/online/${f.id}`} className="btn-primary px-3 py-1 text-xs">
                           {f.status === "ENVIADA" ? "Conferir" : "Ver ficha"}
@@ -152,7 +184,11 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
         </div>
         {lista.length === 0 && (
           <p className="p-4 text-[var(--ink-soft)]/70">
-            {todas.length ? "Nenhuma ficha neste filtro." : "Nenhuma contra-senha gerada ainda. Use “Gerar contra-senhas” acima."}
+            {todas.length
+              ? "Nenhuma ficha neste filtro."
+              : isSuper
+                ? "Nenhuma contra-senha gerada ainda. Use “Gerar contra-senhas” acima."
+                : "Nenhuma ficha online criada ainda nesta missão (quem cria é o superadmin)."}
           </p>
         )}
       </div>
