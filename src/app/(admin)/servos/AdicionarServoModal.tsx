@@ -282,7 +282,7 @@ export default function AdicionarServoModal({
             {!selecionada && buscou === termo.trim() && termo.trim().length >= 2 && sugestoes.length === 0 && (
               <p className="rounded border border-[var(--amber)]/40 bg-[var(--amber-soft)] px-3 py-2 text-sm text-[var(--ink)]">
                 Ninguém com “{termo.trim()}” no Quadrante. Só dá para adicionar quem já está cadastrado (Pessoas ou ex-campistas). Para
-                alguém novo, use a <strong>Inscrição de servos</strong> ou o <strong>Novo servo</strong>.
+                alguém novo, use a <strong>Inscrição de servos</strong> (o <strong>Novo servo</strong> é só para padres e pregador).
               </p>
             )}
 

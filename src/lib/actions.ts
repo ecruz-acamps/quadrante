@@ -1,5 +1,6 @@
 "use server";
 
+import { MSG_NOVO_SERVO, setorPermiteNovoServo } from "./novoServo";
 import { missoesEmAndamentoDe } from "./coordenacaoEmAndamento";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -360,7 +361,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
 
 // adiciona servo a partir do modal do card de setor (sem redigitar dados de quem já existe)
 const SO_CADASTRADOS =
-  "Escolha a pessoa na lista. Só dá para adicionar quem já está cadastrado no Quadrante (Pessoas ou ex-campistas); para alguém novo, use a Inscrição de servos ou o Novo servo.";
+  "Escolha a pessoa na lista. Só dá para adicionar quem já está cadastrado no Quadrante (Pessoas ou ex-campistas); para alguém novo, use a Inscrição de servos (o Novo servo é só para padres e pregador).";
 
 export async function adicionarServoRapido(formData: FormData) {
   const usuario = await requireUser();
@@ -522,6 +523,8 @@ export async function criarServo(_prevState: unknown, formData: FormData) {
   const usuario = await requireUser();
   const missaoId = Number(formData.get("missaoId"));
   if (!(await podeAcessarMissao(usuario, missaoId))) return { error: "Sem acesso a esta missão." };
+  // pessoa nova direto no quadrante só para padres e pregador
+  if (!setorPermiteNovoServo(String(formData.get("setor") ?? ""))) return { error: MSG_NOVO_SERVO };
   const status = String(formData.get("status") || "ATIVO");
   const s = (k: string) => {
     const v = formData.get(k);
