@@ -92,16 +92,25 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
     alertar(
       "quadrante",
       `📝 Ficha online nº ${numeroFicha(ficha.numero)} ${ficha.status === "DISPONIVEL" ? "recebida" : "reenviada"}`,
-      `${d.nome} enviou a ficha de inscrição do ${missao.nome}. Aguardando a conferência da secretaria (Fichas › Fichas online).`,
+      `${d.nome} enviou a ficha de inscrição do ${missao.nome}. Aguardando a conferência do superadmin (Fichas online).`,
     ),
   );
   return { ok: true, nome: d.nome };
 }
 
-// ---------- equipe (Fichas › Fichas online) ----------
+// ---------- superadmin (Fichas › Fichas online) ----------
+// a divisão por núcleo, as contra-senhas e a conferência são só do SUPER; ADMIN e secretaria veem a ficha já
+// confirmada em Fichas (Neocampistas)
+const SO_SUPER = "Só o superadmin mexe nas fichas online.";
+
+async function exigirSuper() {
+  const usuario = await requireUser();
+  if (usuario.role !== "SUPER") throw new Error(SO_SUPER);
+  return usuario;
+}
 
 async function fichaDaEquipe(id: number) {
-  const usuario = await requireUser();
+  const usuario = await exigirSuper();
   const ficha = await db.fichaOnline.findUnique({ where: { id }, include: { missao: { select: { id: true, nome: true } } } });
   if (!ficha) throw new Error("Ficha não encontrada.");
   await exigirMissao(usuario, ficha.missaoId);
@@ -110,7 +119,7 @@ async function fichaDaEquipe(id: number) {
 
 export async function publicarFichaOnlineAction(missaoId: number, publicar: boolean) {
   const usuario = await requireUser();
-  if (usuario.role !== "SUPER" && usuario.role !== "ADMIN") return { error: "Só o SUPER e o ADMIN abrem ou fecham a ficha online." };
+  if (usuario.role !== "SUPER") return { error: SO_SUPER };
   await exigirMissao(usuario, missaoId);
   await db.missao.update({ where: { id: missaoId }, data: { fichaOnlinePublicada: publicar } });
   revalidatePath("/fichas/online");
@@ -119,6 +128,7 @@ export async function publicarFichaOnlineAction(missaoId: number, publicar: bool
 
 export async function gerarFichasOnlineAction(_prev: unknown, formData: FormData) {
   const usuario = await requireUser();
+  if (usuario.role !== "SUPER") return { error: SO_SUPER };
   const missaoId = Number(formData.get("missaoId"));
   await exigirMissao(usuario, missaoId);
   const de = Number(formData.get("de"));

@@ -14,7 +14,7 @@ import { linkWhatsapp } from "@/lib/chamado";
 import { filtrarFichas } from "@/lib/buscaFichas";
 
 export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  await requireUser();
+  const usuario = await requireUser();
   const termo = String((await searchParams).q ?? "").slice(0, 100);
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
@@ -38,6 +38,15 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
       orderBy: { pessoa: { nome: "asc" } },
     })
   ).filter((s) => ehSetorLideres(s.setor));
+  // fichas online já conferidas e confirmadas pelo superadmin: aparecem aqui para todos (a divisão por núcleo fica com o SUPER)
+  const fichasOnline = new Set(
+    (
+      await db.fichaOnline.findMany({
+        where: { missaoId: missao.id, status: "CONFIRMADA", neocampistaId: { not: null } },
+        select: { neocampistaId: true },
+      })
+    ).map((f) => f.neocampistaId),
+  );
   const desistencias = await db.desistenciaNeocampista.findMany({ where: { missaoId: missao.id }, orderBy: { desistiuEm: "desc" } });
   // a busca filtra só a lista; os campos de alerta continuam com todas as fichas
   const lista = filtrarFichas(fichas, termo);
@@ -50,9 +59,11 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
           <Link href="/fichas/nucleos" className="qd-btn qd-btn-ghost text-sm">
             Controle por núcleo
           </Link>
-          <Link href="/fichas/online" className="qd-btn qd-btn-ghost text-sm">
-            Fichas online
-          </Link>
+          {usuario.role === "SUPER" && (
+            <Link href="/fichas/online" className="qd-btn qd-btn-ghost text-sm">
+              Fichas online
+            </Link>
+          )}
           <Link href="/fichas/novo" className="btn-primary px-4 py-2 text-sm">
             + Nova ficha
           </Link>
@@ -137,6 +148,11 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
                   <td className="px-4 py-2">{f.tribo?.nome || "—"}</td>
                   <td className="px-4 py-2 text-xs text-[var(--sky)]">{alertas.join(", ") || "—"}</td>
                   <td className="px-4 py-2 text-right">
+                    {fichasOnline.has(f.id) && (
+                      <Link href={`/fichas/${f.id}#ficha-online`} className="block text-xs font-medium text-[var(--sky)] underline">
+                        Ficha online
+                      </Link>
+                    )}
                     <ArquivoFicha
                       fichaId={f.id}
                       arquivos={f.arquivos.map((a) => ({ ...a, partes: a.partes == null ? null : lerPartes(a.partes) }))}
