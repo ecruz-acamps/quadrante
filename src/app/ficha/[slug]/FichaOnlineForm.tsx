@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { entrarFichaOnline, enviarFichaOnline, type AcessoFicha } from "@/lib/actionsFichaOnline";
 import { CAMISETAS } from "@/lib/constants";
+import CampoSelfie from "./CampoSelfie";
 import { MAX_RESPONSAVEIS, numeroFicha, type DadosFichaOnline } from "@/lib/fichaOnlineRegras";
 
 type Missao = { id: number; nome: string; tipo: string; valor: number; pixChave: string | null; contato: string | null };
@@ -71,6 +72,7 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
   const [remedio, setRemedio] = useState("");
   const [alergia, setAlergia] = useState("");
   const [rede, setRede] = useState("");
+  const [selfie, setSelfie] = useState<Blob | null>(null);
   const pessoa = missao.tipo === "SENIOR" ? "Seniorista" : "Campista";
 
   if (enviada) {
@@ -178,6 +180,7 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        if (selfie) fd.set("selfie", selfie, "selfie.jpg");
         setErro("");
         start(async () => {
           const r = await enviarFichaOnline(null, fd);
@@ -245,6 +248,21 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
           </div>
           {erros.sexo && <span className="mt-1 block text-xs text-[var(--signal)]">{erros.sexo}</span>}
         </div>
+      </Secao>
+
+      <Secao titulo="Selfie *">
+        <CampoSelfie
+          temSelfie={acesso.temSelfie}
+          erro={erros.selfie}
+          onChange={(b) => {
+            setSelfie(b);
+            setErros((e) => {
+              const resto = { ...e };
+              delete resto.selfie;
+              return resto;
+            });
+          }}
+        />
       </Secao>
 
       <Secao titulo="Vida na Igreja">

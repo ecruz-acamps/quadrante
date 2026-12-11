@@ -8,6 +8,7 @@ import { exigirMissao } from "./autorizacao";
 import { excedeuLimite, ipDoCliente, limparLimite } from "./rateLimit";
 import { alertar } from "./notificacoes";
 import { nucleoAceito } from "./nucleos";
+import { lerSelfie } from "./selfie";
 import {
   conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, novaContraSenha,
 } from "./fichaOnline";
@@ -21,7 +22,7 @@ const ERRO_ACESSO = "Número da ficha ou contra-senha não confere. Confira com 
 // ---------- público (/ficha/[slug]) ----------
 
 export type AcessoFicha =
-  | { ok: true; numero: number; contraSenha: string; status: string; dados: DadosFichaOnline | null; motivoDevolucao: string | null }
+  | { ok: true; numero: number; contraSenha: string; status: string; dados: DadosFichaOnline | null; motivoDevolucao: string | null; temSelfie: boolean }
   | { ok?: false; error: string };
 
 async function acessar(formData: FormData): Promise<{ error: string } | { ficha: NonNullable<Awaited<ReturnType<typeof fichaPelaContraSenha>>>; missao: { id: number; nome: string } }> {
@@ -53,6 +54,7 @@ export async function entrarFichaOnline(_prev: unknown, formData: FormData): Pro
     status: ficha.status,
     dados: lerDados(ficha.dados),
     motivoDevolucao: ficha.status === "DEVOLVIDA" ? ficha.motivoDevolucao : null,
+    temSelfie: Boolean(await db.fichaOnlineSelfie.findUnique({ where: { fichaId: ficha.id }, select: { fichaId: true } })),
   };
 }
 
@@ -65,13 +67,26 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
   if (!podeEditar(ficha.status)) return { error: "Esta ficha já foi confirmada pela secretaria e não pode mais ser alterada." };
 
   const v = validarFichaOnline((k) => texto(formData, k));
-  if (!v.ok) return { error: "Confira os campos destacados.", erros: v.erros };
+  // selfie obrigatória: na primeira vez precisa vir; ao reenviar, só se quiser trocar
+  const selfie = await lerSelfie(formData.get("selfie"));
+  const jaTemSelfie = selfie.ok === null && Boolean(await db.fichaOnlineSelfie.findUnique({ where: { fichaId: ficha.id }, select: { fichaId: true } }));
+  const erroSelfie = selfie.ok === false ? selfie.erro : selfie.ok === null && !jaTemSelfie ? "Envie a sua selfie." : null;
+  if (!v.ok || erroSelfie) {
+    return { error: "Confira os campos destacados.", erros: { ...(v.ok ? {} : v.erros), ...(erroSelfie ? { selfie: erroSelfie } : {}) } };
+  }
   const d = v.dados;
   const outra = await cpfEmOutraFicha(db, missao.id, ficha.numero, d.cpf);
   if (outra !== null) return { error: `Este CPF já está na ficha nº ${numeroFicha(outra)} deste acampamento. Fale com o seu núcleo.`, erros: { cpf: "CPF já usado em outra ficha." } };
 
   const conferencia = await conferirCpfPrefichas(missao.id, d.cpf);
   const agora = new Date();
+  if (selfie.ok) {
+    await db.fichaOnlineSelfie.upsert({
+      where: { fichaId: ficha.id },
+      create: { fichaId: ficha.id, dados: selfie.jpeg },
+      update: { dados: selfie.jpeg },
+    });
+  }
   await db.fichaOnline.update({
     where: { id: ficha.id },
     data: {
