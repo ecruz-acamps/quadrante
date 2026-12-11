@@ -724,7 +724,7 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
       pessoaId,
       missaoId,
       codigo,
-      expiraEm: new Date(Date.now() + 15 * 60 * 1000),
+      expiraEm: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 horas
     },
   });
   const motivos: string[] = [];
@@ -738,7 +738,7 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
     `${pessoa.nome} ${motivos.join(" e ") || "precisa de liberação"} e está sendo cadastrado em "${missaoDestino.nome}" por ${usuario.nome}. Para APROVAR, informe o código de liberação. Para negar, ignore.`,
     [
       { name: "Código de liberação", value: `**${codigo}**` },
-      { name: "Válido por", value: "15 minutos" },
+      { name: "Válido por", value: "24 horas" },
     ],
   );
   return { ok: true } as const;

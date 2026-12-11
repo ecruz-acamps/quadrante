@@ -16,7 +16,7 @@ export const CANAIS: { id: CanalAlerta; env: string; nome: string; descricao: st
     id: "liberacao",
     env: "DISCORD_WEBHOOK_LIBERACAO",
     nome: "Liberação de servos",
-    descricao: "Pedido de liberação de servo que já serve em outra missão, com o código de 6 dígitos (válido por 15 min).",
+    descricao: "Pedido de liberação de servo que já serve em outra missão, com o código de 6 dígitos (válido por 24 horas).",
     cor: 0xff7d01,
   },
   {

@@ -85,7 +85,7 @@ Itens do menu lateral do painel administrativo:
 ### Regras de negócio relevantes
 
 - Uma pessoa não pode servir em missões muito próximas no calendário; o sistema bloqueia e permite pedir
-  liberação por código de 6 dígitos (`LiberacaoConflitoServo`).
+  liberação por código de 6 dígitos, válido por 24 horas e de uso único (`LiberacaoConflitoServo`).
 - Servir mais de 2 vezes seguidas no mesmo setor gera alerta (exceto Diretor Espiritual).
 - O Cerco tem 24 faixas de uma hora (`HORARIOS_CERCO` em `src/lib/constants.ts`).
 - Inscrição de servos: um candidato por (missão, CPF); reenviar o formulário com o mesmo CPF atualiza a resposta em vez de duplicar (candidato já aprovado continua aprovado). A página pública nunca devolve dados gravados e limita 10 envios por IP a cada 10 minutos. Excluir uma pergunta só a desativa, para preservar respostas antigas; o tipo não muda depois que há respostas.
