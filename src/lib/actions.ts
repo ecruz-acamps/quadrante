@@ -359,6 +359,9 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
 }
 
 // adiciona servo a partir do modal do card de setor (sem redigitar dados de quem já existe)
+const SO_CADASTRADOS =
+  "Escolha a pessoa na lista. Só dá para adicionar quem já está cadastrado no Quadrante (Pessoas ou ex-campistas); para alguém novo, use a Inscrição de servos ou o Novo servo.";
+
 export async function adicionarServoRapido(formData: FormData) {
   const usuario = await requireUser();
   const missaoId = Number(formData.get("missaoId"));
@@ -368,7 +371,6 @@ export async function adicionarServoRapido(formData: FormData) {
   const setor = String(formData.get("setor") || "");
   const pessoaIdRaw = formData.get("pessoaId");
   const neocampistaIdRaw = formData.get("neocampistaId");
-  const nomeNovo = String(formData.get("nomeNovo") || "").trim();
 
   let pessoaId: number;
 
@@ -407,16 +409,9 @@ export async function adicionarServoRapido(formData: FormData) {
     if (jaExiste) {
       return { error: `Já está no quadrante desta missão (setor ${jaExiste.setor}).` };
     }
-  } else if (nomeNovo) {
-    // nome digitado igual ao de alguém na geladeira: não deixa criar outro cadastro para escapar do bloqueio
-    const homonimos = await db.pessoa.findMany({ where: { nome: normalizarNome(nomeNovo) }, select: { id: true } });
-    if (homonimos.length && (await geladeirasAtivas(homonimos.map((h) => h.id))).size) {
-      return { error: "Já existe uma pessoa com este nome na geladeira. Escolha o cadastro dela na busca (vai pedir o código de liberação)." };
-    }
-    const pessoa = await db.pessoa.create({ data: { nome: normalizarNome(nomeNovo) } });
-    pessoaId = pessoa.id;
   } else {
-    return { error: "Selecione uma pessoa ou digite um nome." };
+    // só entra quem já está cadastrado (Pessoas ou ex-campista): nome digitado não cria pessoa nova aqui
+    return { error: SO_CADASTRADOS };
   }
 
   // trava dos pós-encontros: neocampista de missão ainda não encerrada não serve (sem código de liberação)
