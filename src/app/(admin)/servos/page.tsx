@@ -161,7 +161,7 @@ export default async function ServosPage({
             Exportar Excel
           </a>
           <ChamarEvangelizacaoModal missaoDestinoId={missao.id} />
-          <Link href="/servos/novo" className="qd-btn qd-btn-cta px-4 py-2.5">
+          <Link href="/servos/novo" className="qd-btn qd-btn-cta px-4 py-2.5" title="Cadastro novo só para padres e pregador">
             <Icon name="plus" className="h-4 w-4" />
             Novo servo
           </Link>

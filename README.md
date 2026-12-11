@@ -439,8 +439,9 @@ npx tsx scripts/gerar-backup-teste.ts /tmp/qd "senha-de-teste-123"   # backup SI
 
 - **Nova missão:** menu Missões → criar (tipo, ano, valores, link do Cerco). Depois troque a missão ativa no
   seletor do topo do menu lateral.
-- **Montar o quadrante:** Quadrante de Servos → **+ Novo servo**, ou **Adicionar servo** em cada setor (só pessoas já cadastradas; alguém novo entra pelo
-  **Novo servo** ou pela **Inscrição de servos**). Para
+- **Montar o quadrante:** Quadrante de Servos → **+ Novo servo**, ou **Adicionar servo** em cada setor (só pessoas já cadastradas; alguém novo entra pela
+  **Inscrição de servos**). O **+ Novo servo** (pessoa nova direto no quadrante) é só para os **padres** (DIRETOR ESPIRITUAL) e o
+  **pregador** (CONDUÇÃO/PREGADOR). Para
   reaproveitar a equipe anterior, use **Comparar com outra edição** e arraste os nomes para os setores.
 - **Exportar:** **Exportar Excel** no Quadrante (missão ativa); o dashboard do Cerco também exporta a escala.
 - **Usuários:** menu Usuários; perfis ADMIN só veem as missões que você liberar.
