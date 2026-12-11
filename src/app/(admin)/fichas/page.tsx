@@ -50,6 +50,9 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
           <Link href="/fichas/nucleos" className="qd-btn qd-btn-ghost text-sm">
             Controle por núcleo
           </Link>
+          <Link href="/fichas/online" className="qd-btn qd-btn-ghost text-sm">
+            Fichas online
+          </Link>
           <Link href="/fichas/novo" className="btn-primary px-4 py-2 text-sm">
             + Nova ficha
           </Link>

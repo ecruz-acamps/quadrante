@@ -1,5 +1,6 @@
 "use server";
 
+import { missoesEmAndamentoDe } from "./coordenacaoEmAndamento";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -303,6 +304,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
   const statusNaMissao = new Map(servosNaMissao.map((s) => [s.pessoaId, s.status]));
 
   const campistaDe = await neocampistaPorNome(pessoas.map((p) => p.nome));
+  const emAndamento = await missoesEmAndamentoDe(pessoas.map((p) => p.id), missaoId);
   const resultadoPessoas = await Promise.all(
     pessoas.map(async (p) => ({
       origem: "pessoa" as const,
@@ -314,6 +316,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
       statusNaMissao: statusNaMissao.get(p.id) ?? null,
       neocampista: campistaDe(p.nome),
       setorConsecutivo: await calcularSetorConsecutivo(p.id),
+      missoesEmAndamento: emAndamento.get(p.id) ?? [],
     }))
   );
 
@@ -346,6 +349,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
         tribo: c.tribo?.nome ?? null,
       },
       setorConsecutivo: null,
+      missoesEmAndamento: [],
     });
   }
 
@@ -645,9 +649,18 @@ export async function atualizarServoInline(
   const { camiseta, pago, funcao, cercoHorario, pagamentoForma } = dados;
   if (funcao !== undefined && !FUNCOES.includes(funcao)) return { error: "Função inválida." } as const;
   if (pagamentoForma && !PAGAMENTOS.includes(pagamentoForma)) return { error: "Forma de pagamento inválida." } as const;
-  await db.servo.update({ where: { id: servoId }, data: { camiseta, pago, funcao, cercoHorario, pagamentoForma } });
+  const atualizado = await db.servo.update({
+    where: { id: servoId },
+    data: { camiseta, pago, funcao, cercoHorario, pagamentoForma },
+    select: { pessoaId: true, missaoId: true, pessoa: { select: { nome: true } } },
+  });
   revalidatePath("/servos");
   revalidatePath("/formacao");
+  // virou coordenador mas ainda serve em outra missão em andamento: a tela mostra o pop-up (não bloqueia)
+  if (funcao === "COORDENADOR") {
+    const missoes = (await missoesEmAndamentoDe([atualizado.pessoaId], atualizado.missaoId)).get(atualizado.pessoaId);
+    if (missoes?.length) return { ok: true, avisoCoordenacao: { nome: atualizado.pessoa.nome, missoes } } as const;
+  }
   return { ok: true } as const;
 }
 
@@ -724,7 +737,7 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
       pessoaId,
       missaoId,
       codigo,
-      expiraEm: new Date(Date.now() + 15 * 60 * 1000),
+      expiraEm: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 horas
     },
   });
   const motivos: string[] = [];
@@ -738,7 +751,7 @@ export async function solicitarLiberacaoConflito(pessoaId: number, missaoId: num
     `${pessoa.nome} ${motivos.join(" e ") || "precisa de liberação"} e está sendo cadastrado em "${missaoDestino.nome}" por ${usuario.nome}. Para APROVAR, informe o código de liberação. Para negar, ignore.`,
     [
       { name: "Código de liberação", value: `**${codigo}**` },
-      { name: "Válido por", value: "15 minutos" },
+      { name: "Válido por", value: "24 horas" },
     ],
   );
   return { ok: true } as const;

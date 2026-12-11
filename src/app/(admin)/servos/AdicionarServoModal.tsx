@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SETORES_SEM_ALERTA_CONSECUTIVO } from "@/lib/constants";
 import { Icon } from "./icons";
+import PopupCoordenacao from "./PopupCoordenacao";
+import { ehCoordenacao } from "@/lib/coordenacaoEmAndamentoRegras";
 import { buscarPessoasGlobal, adicionarServoRapido, solicitarLiberacaoConflito } from "@/lib/actions";
 
 type Sugestao = Awaited<ReturnType<typeof buscarPessoasGlobal>>[number];
@@ -40,6 +42,7 @@ export default function AdicionarServoModal({
   } | null>(null);
   const [codigoLiberacao, setCodigoLiberacao] = useState("");
   const [liberacaoSolicitada, setLiberacaoSolicitada] = useState(false);
+  const [avisoCoordenacao, setAvisoCoordenacao] = useState(false);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -58,6 +61,7 @@ export default function AdicionarServoModal({
     setConflito(null);
     setCodigoLiberacao("");
     setLiberacaoSolicitada(false);
+    setAvisoCoordenacao(false);
   }
 
   useEffect(() => {
@@ -86,6 +90,8 @@ export default function AdicionarServoModal({
     setSelecionada(p);
     setMostrarSugestoes(false);
     setSugestoes([]);
+    // vai para a coordenação da missão, mas ainda serve em outra missão em andamento: pop-up (não bloqueia)
+    if (ehCoordenacao({ setor, funcao: "INTEGRANTE" }) && p.missoesEmAndamento.length) setAvisoCoordenacao(true);
   }
 
   function desfazerSelecao() {
@@ -147,6 +153,21 @@ export default function AdicionarServoModal({
             Adicionar<span className="hidden sm:inline"> servo</span>
           </span>
         </button>
+      )}
+
+      {aberto && avisoCoordenacao && selecionada && (
+        <PopupCoordenacao
+          nome={selecionada.nome}
+          missoes={selecionada.missoesEmAndamento}
+          textoContinuar="Adicionar mesmo assim"
+          textoVoltar="Escolher outro servo"
+          onContinuar={() => setAvisoCoordenacao(false)}
+          onVoltar={() => {
+            setAvisoCoordenacao(false);
+            desfazerSelecao();
+            setTimeout(() => inputRef.current?.focus(), 0);
+          }}
+        />
       )}
 
       {aberto && (

@@ -22,6 +22,7 @@ const NAV_ICONE: Record<string, string> = {
   "/setores": "layers",
   "/cidades": "pin",
   "/fichas": "clipboard",
+  "/fichas/online": "clipboard",
   "/tribos": "flag",
   "/evangelizacao": "users",
   "/financeiro": "coin",
@@ -41,6 +42,11 @@ const NAV_ICONE: Record<string, string> = {
 
 function ativo(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+// com itens aninhados (/fichas e /fichas/online), só o mais específico fica marcado
+function itemAtivo(pathname: string, hrefs: readonly string[]) {
+  return hrefs.filter((h) => ativo(pathname, h)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
 export default function AdminShell({
@@ -68,6 +74,7 @@ export default function AdminShell({
 }) {
   const [aberto, setAberto] = useState(false);
   const pathname = usePathname();
+  const marcado = itemAtivo(pathname, nav.map(([href]) => href));
 
   const sidebarConteudo = (
     <>
@@ -109,7 +116,7 @@ export default function AdminShell({
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">
         {nav.map(([href, label]) => {
-          const on = ativo(pathname, href);
+          const on = href === marcado;
           return (
             <Link
               key={href}

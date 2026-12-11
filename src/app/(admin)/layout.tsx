@@ -16,6 +16,7 @@ const NAV = [
   ["/setores", "Por Setor", false],
   ["/cidades", "Por Cidade", false],
   ["/fichas", "Fichas (Neocampistas)", false],
+  ["/fichas/online", "Fichas online", false],
   ["/tribos", "Tribos", false],
   ["/evangelizacao", "Evangelização", false],
   ["/financeiro", "Financeiro", false],

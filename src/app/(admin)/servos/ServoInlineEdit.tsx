@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { atualizarServoInline } from "@/lib/actions";
 import { CAMISETAS, FUNCOES, HORARIOS_CERCO, PAGAMENTOS } from "@/lib/constants";
+import PopupCoordenacao from "./PopupCoordenacao";
 
 type Dados = Parameters<typeof atualizarServoInline>[1];
 type Opcao = { valor: string; rotulo: string };
@@ -27,6 +28,8 @@ function InlineSelect({
   const [valor, setValor] = useState(valorInicial);
   const [erro, setErro] = useState("");
   const [pending, startTransition] = useTransition();
+  // pop-up de coordenação em outra missão: guarda o valor anterior para o "Desfazer"
+  const [aviso, setAviso] = useState<{ nome: string; missoes: string[]; anterior: string } | null>(null);
   // valor antigo fora da lista (ex.: dado importado) continua aparecendo em vez de sumir
   const fora = valor !== "" && !opcoes.some((o) => o.valor === valor);
 
@@ -40,6 +43,8 @@ function InlineSelect({
         if (r.error) {
           setValor(anterior);
           setErro(r.error);
+        } else if ("avisoCoordenacao" in r && r.avisoCoordenacao) {
+          setAviso({ ...r.avisoCoordenacao, anterior });
         }
       } catch {
         setValor(anterior);
@@ -68,6 +73,20 @@ function InlineSelect({
         <p role="alert" className="mt-1 text-[0.7rem] leading-tight text-[var(--signal)]">
           {erro}
         </p>
+      )}
+      {aviso && (
+        <PopupCoordenacao
+          nome={aviso.nome}
+          missoes={aviso.missoes}
+          textoContinuar="Manter como coordenador"
+          textoVoltar="Desfazer e escolher outro servo"
+          onContinuar={() => setAviso(null)}
+          onVoltar={() => {
+            const anterior = aviso.anterior;
+            setAviso(null);
+            alterar(anterior);
+          }}
+        />
       )}
     </div>
   );
