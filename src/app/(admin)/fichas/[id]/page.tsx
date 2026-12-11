@@ -10,6 +10,8 @@ import { notFound } from "next/navigation";
 import { lerDados } from "@/lib/fichaOnline";
 import DadosFichaOnline, { dataHora } from "../DadosFichaOnline";
 import SelfieFicha from "../SelfieFicha";
+import PdfFichaOnline from "../PdfFichaOnline";
+import { situacaoPdfOnline } from "@/lib/fichaOnlinePdf";
 import { podeVerSelfie } from "@/lib/selfie";
 
 export default async function EditarFichaPage({
@@ -31,7 +33,7 @@ export default async function EditarFichaPage({
   // ficha online já conferida e confirmada (SUPER, ADMIN ou secretaria): os dados preenchidos pelo neocampista ficam visíveis aqui
   const online = await db.fichaOnline.findFirst({
     where: { neocampistaId: ficha.id, missaoId: ficha.missaoId, status: "CONFIRMADA" },
-    select: { id: true, selfie: { select: { atualizadaEm: true } }, dados: true, aceiteEm: true, ipEnvio: true, enviadaEm: true, confirmadaEm: true, confirmadaPor: true },
+    select: { id: true, numero: true, selfie: { select: { atualizadaEm: true } }, dados: true, aceiteEm: true, ipEnvio: true, enviadaEm: true, confirmadaEm: true, confirmadaPor: true },
   });
   const dadosOnline = online ? lerDados(online.dados) : null;
 
@@ -72,6 +74,9 @@ export default async function EditarFichaPage({
               {online.confirmadaPor ? ` por ${online.confirmadaPor}` : ""}
             </p>
           </div>
+          {podeVerSelfie(usuario.role) && (
+            <PdfFichaOnline fichaOnlineId={online.id} situacao={await situacaoPdfOnline(ficha.id, online.numero)} />
+          )}
           {podeVerSelfie(usuario.role) && <SelfieFicha fichaOnlineId={online.id} nome={ficha.nome} versao={online.selfie?.atualizadaEm} />}
           <DadosFichaOnline dados={dadosOnline} aceiteEm={online.aceiteEm} ipEnvio={online.ipEnvio} />
         </div>
