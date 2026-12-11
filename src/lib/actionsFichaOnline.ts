@@ -10,6 +10,7 @@ import { alertar } from "./notificacoes";
 import { nucleoAceito } from "./nucleos";
 import { lerSelfie, podeConferirFichaOnline } from "./selfie";
 import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
+import { excluirFicha, marcarFichaDesistiu } from "./actions";
 import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
 import {
   conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, liberarNumeroOnline, novaContraSenha,
@@ -136,6 +137,13 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
 const SO_SUPER = "Só o superadmin cria as fichas online e as contra-senhas.";
 const SEM_CONFERENCIA = "Seu perfil não confere fichas online.";
 
+// a ficha de Fichas (Neocampistas) criada na confirmação, se ainda existe (null se já foi apagada em Fichas)
+async function neocampistaDaFichaOnline(ficha: { status: string; neocampistaId: number | null }) {
+  if (ficha.status !== "CONFIRMADA" || !ficha.neocampistaId) return null;
+  const n = await db.neocampista.findUnique({ where: { id: ficha.neocampistaId }, select: { id: true } });
+  return n?.id ?? null;
+}
+
 async function fichaDaEquipe(id: number, soSuper: boolean) {
   const usuario = await requireUser();
   if (soSuper ? usuario.role !== "SUPER" : !podeConferirFichaOnline(usuario.role)) throw new Error(soSuper ? SO_SUPER : SEM_CONFERENCIA);
@@ -229,12 +237,18 @@ export async function devolverFichaOnlineAction(id: number, motivo: string) {
   return { ok: true };
 }
 
-// desistiu antes da conferência (ficha enviada ou devolvida, ainda não está em Fichas): registra a desistência e libera
+// desistiu (antes ou depois da conferência): registra a desistência e libera
 // o número com a mesma contra-senha, para o núcleo entregar o mesmo cartão a quem for no lugar
 export async function desistiuFichaOnlineAction(id: number, motivoBruto: string) {
   const { usuario, ficha } = await fichaDaEquipe(id, false);
-  if (ficha.status !== "ENVIADA" && ficha.status !== "DEVOLVIDA") {
-    return { error: "Só para ficha preenchida e ainda não confirmada. Depois de confirmada, use Desistiu em Fichas (Neocampistas)." };
+  if (ficha.status === "DISPONIVEL") return { error: "Esta ficha ainda não foi preenchida." };
+  // já confirmada e ainda em Fichas: a desistência é a de Fichas (apaga a ficha lá e libera o nº aqui)
+  const neo = await neocampistaDaFichaOnline(ficha);
+  if (neo) {
+    const r = await marcarFichaDesistiu(neo, motivoBruto);
+    if (r.erro) return { error: r.erro };
+    revalidatePath("/fichas/online");
+    return { ok: true };
   }
   const motivo = String(motivoBruto ?? "").trim().replace(/\s+/g, " ");
   if (motivo.length < 3) return { error: "Escreva o motivo da desistência." };
@@ -248,7 +262,7 @@ export async function desistiuFichaOnlineAction(id: number, motivoBruto: string)
         nome: ficha.nome ?? "(sem nome)",
         cpf: ficha.cpf,
         celular: ficha.celular,
-        motivo: `${motivo} (ficha online, antes da conferência)`,
+        motivo: `${motivo} (ficha online${ficha.status === "CONFIRMADA" ? "" : ", antes da conferência"})`,
         desistiuPor: usuario.nome,
       },
     });
@@ -259,12 +273,17 @@ export async function desistiuFichaOnlineAction(id: number, motivoBruto: string)
   return { ok: true };
 }
 
-// apagar o preenchimento (teste, envio por engano): a ficha volta em branco com a mesma contra-senha, sem registrar
-// desistência. Ficha já confirmada: apaga-se em Fichas (Neocampistas) com Excluir, que libera o número do mesmo jeito.
+// apagar o preenchimento / excluir (teste, envio por engano, ficha a descartar): a ficha volta em branco com a mesma
+// contra-senha, sem registrar desistência. Já confirmada: a ficha de Fichas (Neocampistas) ligada a ela é excluída junto.
 export async function apagarPreenchimentoFichaOnlineAction(id: number) {
   const { ficha } = await fichaDaEquipe(id, false);
-  if (ficha.status !== "ENVIADA" && ficha.status !== "DEVOLVIDA") {
-    return { error: "Só para ficha preenchida e ainda não confirmada. Depois de confirmada, use Excluir em Fichas (Neocampistas)." };
+  if (ficha.status === "DISPONIVEL") return { error: "Esta ficha ainda não foi preenchida." };
+  // já confirmada e ainda em Fichas: exclui a ficha lá também (mesma regra e permissão do Excluir de Fichas)
+  const neo = await neocampistaDaFichaOnline(ficha);
+  if (neo) {
+    const fd = new FormData();
+    fd.set("id", String(neo));
+    await excluirFicha(fd);
   }
   await db.$transaction((tx) => liberarNumeroOnline(tx, ficha.missaoId, ficha.numero));
   revalidatePath("/fichas/online");

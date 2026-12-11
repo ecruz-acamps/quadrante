@@ -93,6 +93,19 @@ export async function linkFichaOnline(slug: string) {
 
 // libera o nº da ficha online (desistência ou ficha excluída): mesma contra-senha, dados e selfie apagados.
 // true se havia uma ficha online preenchida com esse número.
+// ficha de Fichas (Neocampistas) apagada: libera o nº dela e também a ficha online ligada a ela por id (caso o nº
+// tenha sido trocado em Fichas depois da confirmação)
+export async function liberarOnlineDoNeocampista(
+  tx: Pick<PrismaClient, "fichaOnline" | "fichaOnlineSelfie">,
+  neocampistaId: number,
+  missaoId: number,
+  numero: number,
+) {
+  await liberarNumeroOnline(tx, missaoId, numero);
+  const ligadas = await tx.fichaOnline.findMany({ where: { neocampistaId }, select: { missaoId: true, numero: true } });
+  for (const f of ligadas) await liberarNumeroOnline(tx, f.missaoId, f.numero);
+}
+
 export async function liberarNumeroOnline(tx: Pick<PrismaClient, "fichaOnline" | "fichaOnlineSelfie">, missaoId: number, numero: number) {
   const ficha = await tx.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId, numero } }, select: { id: true, status: true } });
   if (!ficha || ficha.status === "DISPONIVEL") return false;

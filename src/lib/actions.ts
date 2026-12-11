@@ -15,7 +15,7 @@ import { podeAcessarMissao, acessoRegistros, exigirMissao, exigirRegistros } fro
 import { ehSetorLideres } from "./setorLideres";
 import { nucleoAceito, NUCLEOS } from "./nucleos";
 import { erroNumeroPapel } from "./fichaOnlineRegras";
-import { liberarNumeroOnline } from "./fichaOnline";
+import { liberarOnlineDoNeocampista } from "./fichaOnline";
 import { lerAlvoAlerta, tribosProibidasPorLideres } from "./alertasTribo";
 import { renomearComprovante, situacaoPermitida } from "./comprovante";
 import { oneDrive } from "./oneDrive";
@@ -1136,7 +1136,7 @@ async function apagarFicha(id: number, antes?: (tx: Prisma.TransactionClient) =>
     if (antes) await antes(tx);
     await tx.fichaAlerta.deleteMany({ where: { OR: [{ origemId: id }, { alvoId: id }] } });
     await tx.neocampista.delete({ where: { id } });
-    if (ficha) await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
+    if (ficha) await liberarOnlineDoNeocampista(tx, id, ficha.missaoId, ficha.numero);
   });
   revalidatePath("/fichas/online");
   // os arquivos da ficha preenchida e as cópias da tribo vão para a lixeira do OneDrive (dá para recuperar lá)

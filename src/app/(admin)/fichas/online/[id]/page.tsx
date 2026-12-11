@@ -24,6 +24,11 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
   });
   if (!ficha || !(await podeAcessarMissao(usuario, ficha.missaoId))) notFound();
   const d = lerDados(ficha.dados);
+  // a ficha criada em Fichas (Neocampistas) na confirmação ainda existe? (pode ter sido apagada lá antes)
+  const emFichas =
+    ficha.status === "CONFIRMADA" && ficha.neocampistaId
+      ? Boolean(await db.neocampista.findUnique({ where: { id: ficha.neocampistaId }, select: { id: true } }))
+      : false;
   const conf = textoConferencia(lerConferencia(ficha.prefichas), ficha.nome ?? "");
 
   return (
@@ -59,7 +64,7 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
               <strong>Devolvida:</strong> {ficha.motivoDevolucao}
             </p>
           )}
-          {ficha.neocampistaId && (
+          {emFichas && (
             <p>
               <Link href={`/fichas/${ficha.neocampistaId}`} className="btn-link">
                 Abrir em Fichas (Neocampistas)
@@ -85,15 +90,13 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
           situacao={ficha.status === "CONFIRMADA" && ficha.neocampistaId ? await situacaoPdfOnline(ficha.neocampistaId, ficha.numero) : null}
         />
       )}
-      {(ficha.status === "ENVIADA" || ficha.status === "DEVOLVIDA") && <DesistiuFichaOnline id={ficha.id} numero={numeroFicha(ficha.numero)} />}
-      {ficha.status === "CONFIRMADA" && ficha.neocampistaId && (
-        <p className="card p-4 text-sm text-[var(--ink-soft)]">
-          Se o campista desistir, use <strong>Desistiu</strong>; para apagar a ficha, use <strong>Excluir</strong> na{" "}
-          <Link href={`/fichas/${ficha.neocampistaId}`} className="btn-link">
-            ficha em Fichas (Neocampistas)
-          </Link>
-          . O nº {numeroFicha(ficha.numero)} volta para cá como não preenchido, com a mesma contra-senha, para quem o núcleo mandar no lugar.
-        </p>
+      {ficha.status !== "DISPONIVEL" && (
+        <DesistiuFichaOnline
+          id={ficha.id}
+          numero={numeroFicha(ficha.numero)}
+          confirmada={ficha.status === "CONFIRMADA"}
+          emFichas={emFichas}
+        />
       )}
 
       {d && <DadosFichaOnline dados={d} aceiteEm={ficha.aceiteEm} ipEnvio={ficha.ipEnvio} />}
