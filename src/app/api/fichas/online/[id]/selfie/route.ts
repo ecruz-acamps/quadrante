@@ -3,8 +3,8 @@ import { podeAcessarMissao } from "@/lib/autorizacao";
 import { db } from "@/lib/db";
 import { podeVerSelfie } from "@/lib/selfie";
 
-// Selfie enviada na ficha online. Só SUPER, ADMIN e a secretaria, nas missões a que têm acesso; ADMIN e secretaria
-// só depois da ficha confirmada (antes disso a conferência é do superadmin). Coordenador nunca. Sem cache compartilhado.
+// Selfie enviada na ficha online. Só SUPER, ADMIN e a secretaria (quem confere a ficha), nas missões a que têm acesso.
+// Coordenador nunca. Sem cache compartilhado.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) return new Response("Selfie inválida.", { status: 400 });
@@ -16,10 +16,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const ficha = await db.fichaOnline.findUnique({
     where: { id },
-    select: { missaoId: true, status: true, selfie: { select: { dados: true, atualizadaEm: true } } },
+    select: { missaoId: true, selfie: { select: { dados: true, atualizadaEm: true } } },
   });
   if (!ficha || !(await podeAcessarMissao(usuario, ficha.missaoId))) return new Response("Sem acesso.", { status: 403 });
-  if (usuario.role !== "SUPER" && ficha.status !== "CONFIRMADA") return new Response("Sem acesso.", { status: 403 });
   if (!ficha.selfie) return new Response("Sem selfie.", { status: 404 });
 
   return new Response(Buffer.from(ficha.selfie.dados), {

@@ -14,7 +14,7 @@ import { linkWhatsapp } from "@/lib/chamado";
 import { filtrarFichas } from "@/lib/buscaFichas";
 
 export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const usuario = await requireUser();
+  await requireUser();
   const termo = String((await searchParams).q ?? "").slice(0, 100);
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
@@ -38,7 +38,7 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
       orderBy: { pessoa: { nome: "asc" } },
     })
   ).filter((s) => ehSetorLideres(s.setor));
-  // fichas online já conferidas e confirmadas pelo superadmin: aparecem aqui para todos (a divisão por núcleo fica com o SUPER)
+  // fichas online já conferidas e confirmadas: aparecem aqui com o link para a ficha online
   const fichasOnline = new Set(
     (
       await db.fichaOnline.findMany({
@@ -59,11 +59,9 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
           <Link href="/fichas/nucleos" className="qd-btn qd-btn-ghost text-sm">
             Controle por núcleo
           </Link>
-          {usuario.role === "SUPER" && (
-            <Link href="/fichas/online" className="qd-btn qd-btn-ghost text-sm">
-              Fichas online
-            </Link>
-          )}
+          <Link href="/fichas/online" className="qd-btn qd-btn-ghost text-sm">
+            Fichas online
+          </Link>
           <Link href="/fichas/novo" className="btn-primary px-4 py-2 text-sm">
             + Nova ficha
           </Link>

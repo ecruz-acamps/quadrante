@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { entrarFichaOnline, enviarFichaOnline, type AcessoFicha } from "@/lib/actionsFichaOnline";
+import { useRef, useState, useTransition } from "react";
+import { buscarCepFichaOnline, entrarFichaOnline, enviarFichaOnline, type AcessoFicha } from "@/lib/actionsFichaOnline";
+import { formatarCep, situacaoCep } from "@/lib/cep";
 import { CAMISETAS } from "@/lib/constants";
 import CampoSelfie from "./CampoSelfie";
 import { MAX_RESPONSAVEIS, numeroFicha, type DadosFichaOnline } from "@/lib/fichaOnlineRegras";
@@ -18,7 +19,7 @@ const MEDIDAS: Record<string, string> = {
 function valoresIniciais(d: DadosFichaOnline | null): Record<string, string> {
   if (!d) return {};
   const v: Record<string, string> = {
-    nome: d.nome, temRedeSocial: d.redeSocial ? "Sim" : "Não", redeSocial: d.redeSocial ?? "", endereco: d.endereco,
+    nome: d.nome, temRedeSocial: d.redeSocial ? "Sim" : "Não", redeSocial: d.redeSocial ?? "", cep: d.cep ? formatarCep(d.cep) : "", endereco: d.endereco,
     numeroEndereco: d.numeroEndereco, bairro: d.bairro, cidade: d.cidade, telefoneFixo: d.telefoneFixo ?? "", celular: d.celular,
     email: d.email ?? "", nascimento: d.nascimento, altura: d.altura ? String(d.altura).replace(".", ",") : "",
     peso: d.peso ? String(d.peso).replace(".", ",") : "", sexo: d.sexo, pastoral: d.pastoral ?? "",
@@ -73,6 +74,8 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
   const [alergia, setAlergia] = useState("");
   const [rede, setRede] = useState("");
   const [selfie, setSelfie] = useState<Blob | null>(null);
+  const [cepMsg, setCepMsg] = useState<string | null>(null);
+  const cepPedido = useRef(0);
   const pessoa = missao.tipo === "SENIOR" ? "Seniorista" : "Campista";
 
   if (enviada) {
@@ -133,6 +136,33 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
   }
 
   const v = valoresIniciais(acesso.dados);
+
+  // CEP completo → busca no servidor (ViaCEP, com a BrasilAPI de reserva) e preenche rua, bairro e cidade
+  async function buscarCep(cep: string, form: HTMLFormElement | null) {
+    const pedido = ++cepPedido.current;
+    setCepMsg("Buscando o endereço…");
+    const r = await buscarCepFichaOnline(missao.id, cep).catch(() => ({ tipo: "falhou" as const }));
+    if (pedido !== cepPedido.current) return; // já digitou outro CEP
+    if (r.tipo !== "encontrado") {
+      setCepMsg(
+        r.tipo === "nao-encontrado" || r.tipo === "invalido"
+          ? `CEP ${formatarCep(cep)} não encontrado. Confira os números ou preencha o endereço.`
+          : "Não foi possível buscar o CEP agora. Preencha o endereço.",
+      );
+      return;
+    }
+    const campo = (n: string) => form?.elements.namedItem(n) as HTMLInputElement | null;
+    if (r.dados.endereco && campo("endereco")) campo("endereco")!.value = r.dados.endereco;
+    if (r.dados.bairro && campo("bairro")) campo("bairro")!.value = r.dados.bairro;
+    if (campo("cidade")) campo("cidade")!.value = r.dados.cidade;
+    setErros((e) => {
+      const resto = { ...e };
+      for (const k of ["cep", "endereco", "bairro", "cidade"]) if (k !== "endereco" || r.dados.endereco) delete resto[k];
+      return resto;
+    });
+    setCepMsg(r.dados.endereco ? "Endereço preenchido pelo CEP. Confira e complete o número." : "Cidade preenchida pelo CEP. Complete a rua e o bairro.");
+    (r.dados.endereco ? campo("numeroEndereco") : campo("endereco"))?.focus();
+  }
   const txt = (name: string, rotulo: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, className = "") => (
     <Campo rotulo={rotulo} erro={erros[name]} className={className}>
       <input name={name} defaultValue={v[name] ?? ""} maxLength={200} className="input mt-1" {...props} />
@@ -220,6 +250,25 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
         {txt("nome", "Nome completo *", { maxLength: 150, autoComplete: "name" })}
         {simNao("temRedeSocial", "Tem rede social?", rede, setRede)}
         {rede === "Sim" && txt("redeSocial", "Qual o nome do seu perfil?")}
+        <Campo rotulo="CEP" erro={erros.cep}>
+          <input
+            name="cep"
+            defaultValue={v.cep ?? ""}
+            inputMode="numeric"
+            autoComplete="postal-code"
+            placeholder="00000-000"
+            maxLength={14}
+            className="input mt-1 sm:max-w-[12rem]"
+            onChange={(e) => {
+              const s = situacaoCep(e.target.value);
+              e.target.value = s.texto;
+              if (s.tipo === "completo") return void buscarCep(s.cep, e.target.form);
+              cepPedido.current++;
+              setCepMsg(s.tipo === "excesso" ? `O CEP tem 8 números; este tem ${s.digitos}. Confira.` : null);
+            }}
+          />
+          {cepMsg && <span className="mt-1 block text-xs text-[var(--ink-soft)]">{cepMsg}</span>}
+        </Campo>
         <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
           {txt("endereco", "Endereço (rua) *", { autoComplete: "address-line1" })}
           {txt("numeroEndereco", "Nº *", { maxLength: 20 })}

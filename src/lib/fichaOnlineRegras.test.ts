@@ -80,3 +80,12 @@ test("mensagem de confirmação se identifica e usa o primeiro nome", () => {
   assert.match(m, /Acampamento São Padre Pio/);
   assert.match(m, /confirmamos a sua inscrição no \*25º Acampamento Sênior\*/);
 });
+
+test("CEP é opcional; quando vem, precisa ter 8 números", () => {
+  const sem = validar();
+  assert.ok(sem.ok && sem.dados.cep === null);
+  const com = validar({ cep: "88130-625" });
+  assert.ok(com.ok && com.dados.cep === "88130625");
+  const ruim = validar({ cep: "8813-06" });
+  assert.ok(!ruim.ok && ruim.erros.cep);
+});

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { podeAcessarMissao } from "@/lib/autorizacao";
 import { db } from "@/lib/db";
 import { lerConferencia, lerDados, linkFichaOnline } from "@/lib/fichaOnline";
@@ -9,9 +9,11 @@ import ConferirFicha from "./ConferirFicha";
 
 import DadosFichaOnline, { dataHora } from "../../DadosFichaOnline";
 import SelfieFicha from "../../SelfieFicha";
+import { podeConferirFichaOnline } from "@/lib/selfie";
 
 export default async function FichaOnlineDetalhe({ params }: { params: Promise<{ id: string }> }) {
-  const usuario = await requireRole("SUPER");
+  const usuario = await requireUser();
+  if (!podeConferirFichaOnline(usuario.role)) notFound();
   const { id } = await params;
   const ficha = await db.fichaOnline.findUnique({
     where: { id: Number(id) },

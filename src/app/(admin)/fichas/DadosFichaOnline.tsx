@@ -30,7 +30,10 @@ export default function DadosFichaOnline({ dados: d, aceiteEm, ipEnvio }: { dado
           <Bloco titulo="Dados pessoais">
             <Linha rotulo="Nome" valor={d.nome} />
             <Linha rotulo="Rede social" valor={d.redeSocial ?? "Não"} />
-            <Linha rotulo="Endereço" valor={`${d.endereco}, ${d.numeroEndereco} — ${d.bairro}, ${d.cidade}`} />
+            <Linha
+              rotulo="Endereço"
+              valor={`${d.endereco}, ${d.numeroEndereco} — ${d.bairro}, ${d.cidade}${d.cep ? ` — CEP ${d.cep.replace(/(\d{5})(\d{3})/, "$1-$2")}` : ""}`}
+            />
             <Linha rotulo="Celular" valor={telefone(d.celular)} />
             <Linha rotulo="Telefone fixo" valor={d.telefoneFixo ? telefone(d.telefoneFixo) : null} />
             <Linha rotulo="E-mail" valor={d.email} />

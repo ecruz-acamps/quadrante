@@ -46,6 +46,7 @@ export type Medicacao = { jejum: string; manha: string; meioDia: string; noite: 
 export type DadosFichaOnline = {
   nome: string;
   redeSocial: string | null;
+  cep?: string | null; // 8 dígitos (fichas enviadas antes do campo não têm)
   endereco: string;
   numeroEndereco: string;
   bairro: string;
@@ -127,6 +128,9 @@ export function validarFichaOnline(
   const temRede = ler("temRedeSocial") === "Sim";
   const redeSocial = temRede ? opcional(ler("redeSocial"), 150) : null;
   if (temRede && !redeSocial) erros.redeSocial = "Informe o nome do perfil.";
+  const cepDigitos = soDigitos(ler("cep"));
+  if (cepDigitos && cepDigitos.length !== 8) erros.cep = "O CEP tem 8 números.";
+  const cep = cepDigitos.length === 8 ? cepDigitos : null;
   const endereco = obrig("endereco", "Informe a rua.");
   const numeroEndereco = obrig("numeroEndereco", "Informe o número (ou S/N).", 20);
   const bairro = obrig("bairro", "Informe o bairro.");
@@ -199,7 +203,7 @@ export function validarFichaOnline(
   return {
     ok: true,
     dados: {
-      nome, redeSocial, endereco, numeroEndereco, bairro, cidade,
+      nome, redeSocial, cep, endereco, numeroEndereco, bairro, cidade,
       telefoneFixo: fixo || null, celular, email, nascimento,
       altura: altura === null ? null : Math.round(altura * 100) / 100, peso,
       sexo: sexo as DadosFichaOnline["sexo"],

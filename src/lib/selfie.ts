@@ -1,6 +1,6 @@
 // Selfie da ficha online (obrigatória). O navegador do neocampista já reduz e converte para JPEG, mas o servidor
 // NÃO confia nisso: confere a estrutura do arquivo e remove os metadados (EXIF, GPS, miniaturas, comentários).
-// Só SUPER, ADMIN e a secretaria veem a selfie (nunca o coordenador) — por isso ela não vira a foto do servo.
+// Só SUPER, ADMIN e a secretaria (quem confere a ficha) veem a selfie (nunca o coordenador) — por isso ela não vira a foto do servo.
 export const SELFIE_MAX_BYTES = 300 * 1024;
 export const SELFIE_LADO = 800; // maior lado, em px, que o navegador gera
 const LADO_MIN = 32;
@@ -82,3 +82,5 @@ export async function lerSelfie(valor: FormDataEntryValue | null): Promise<Selfi
 
 export const ROLES_SELFIE = ["SUPER", "ADMIN", "SERVO_SECRETARIA"] as const;
 export const podeVerSelfie = (role: string) => (ROLES_SELFIE as readonly string[]).includes(role);
+// quem confere a ficha online (confirma ou devolve) é quem vê a selfie
+export const podeConferirFichaOnline = podeVerSelfie;

@@ -28,7 +28,7 @@ export default async function EditarFichaPage({
     include: { arquivos: { orderBy: [{ ordem: "asc" }, { id: "asc" }], select: { id: true, nome: true, url: true, partes: true } } },
   });
   if (!ficha) notFound();
-  // ficha online já confirmada pelo superadmin: os dados preenchidos pelo neocampista ficam visíveis aqui
+  // ficha online já conferida e confirmada (SUPER, ADMIN ou secretaria): os dados preenchidos pelo neocampista ficam visíveis aqui
   const online = await db.fichaOnline.findFirst({
     where: { neocampistaId: ficha.id, missaoId: ficha.missaoId, status: "CONFIRMADA" },
     select: { id: true, selfie: { select: { atualizadaEm: true } }, dados: true, aceiteEm: true, ipEnvio: true, enviadaEm: true, confirmadaEm: true, confirmadaPor: true },
