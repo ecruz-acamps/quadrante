@@ -6,6 +6,9 @@ import { edicaoDe } from "@/lib/missoes";
 import { ROTULO_SITUACAO, serviu, situacaoParticipacao } from "@/lib/serviu";
 import GeladeiraPainel from "./GeladeiraPainel";
 import FotoPessoa from "../../FotoPessoa";
+import { mesmaPessoa } from "@/lib/posEncontrosRegras";
+import { COR_TRIBO_HEX, MESES } from "@/lib/constants";
+import { corDaTribo } from "@/lib/fichaArquivos";
 import { geladeiraAtiva, hojeSP, podeColocarNaGeladeira, podeTirarDaGeladeira, podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 
 export default async function FichaPessoaPage({
@@ -29,6 +32,26 @@ export default async function FichaPessoaPage({
     },
   });
   if (!pessoa) notFound();
+
+  // acampamento(s) em que a pessoa foi campista: mesma regra das travas de pós-encontros (CPF ou nome sem acento)
+  const fichasNeo = await db.neocampista.findMany({
+    select: {
+      nome: true,
+      cpf: true,
+      numero: true,
+      missao: { select: { id: true, nome: true, dataInicio: true, mes: true, anoCalendario: true } },
+      tribo: { select: { nome: true, cor: true } },
+    },
+  });
+  const acampamentos = fichasNeo
+    .filter((f) => mesmaPessoa(pessoa, f))
+    .sort((a, b) => edicaoDe(a.missao.nome) - edicaoDe(b.missao.nome) || a.missao.id - b.missao.id);
+  const quando = (m: { dataInicio: string | null; mes: number | null; anoCalendario: number | null }) => {
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(m.dataInicio ?? "");
+    if (d) return `${d[3]}/${d[2]}/${d[1]}`;
+    const mes = MESES.find((x) => x.value === m.mes)?.label;
+    return [mes, m.anoCalendario].filter(Boolean).join(" de ") || null;
+  };
 
   const hoje = hojeSP();
   const geladeiras = await db.geladeiraPessoa.findMany({ where: { pessoaId: pessoa.id }, orderBy: { colocadaEm: "desc" } });
@@ -78,6 +101,37 @@ export default async function FichaPessoaPage({
           .map(([k, v]) => `${k}: ${v}`)
           .join(" · ") || "Sem dados de contato."}
       </p>
+
+      <div className="card mb-6 px-4 py-3 text-sm">
+        <span className="font-medium">Fez o acampamento:</span>{" "}
+        {acampamentos.length === 0 ? (
+          <span className="text-[var(--ink-soft)]/70">não encontrado nas fichas do Quadrante.</span>
+        ) : (
+          acampamentos.map((a, i) => {
+            const data = quando(a.missao);
+            const hex = a.tribo ? a.tribo.cor || COR_TRIBO_HEX[a.tribo.nome] : null;
+            return (
+              <span key={i}>
+                {i > 0 && " · "}
+                {a.missao.nome}
+                {data && <span className="text-[var(--ink-soft)]/70"> ({data})</span>}
+                {" — tribo "}
+                {a.tribo ? (
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    {hex && (
+                      <span className="inline-block h-3 w-3 rounded-full border border-black/20" style={{ backgroundColor: hex }} aria-hidden />
+                    )}
+                    {corDaTribo(a.tribo.nome)}
+                  </span>
+                ) : (
+                  <span className="text-[var(--ink-soft)]/70">sem tribo</span>
+                )}
+                <span className="text-[var(--ink-soft)]/60"> · ficha nº {String(a.numero).padStart(3, "0")}</span>
+              </span>
+            );
+          })
+        )}
+      </div>
 
       <GeladeiraPainel
         pessoaId={pessoa.id}
