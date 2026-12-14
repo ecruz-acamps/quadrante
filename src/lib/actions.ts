@@ -1113,7 +1113,7 @@ export async function atualizarFicha(formData: FormData) {
     });
   }
   revalidatePath("/fichas");
-  redirect("/fichas");
+  redirect(`/fichas?salva=${numero}`);
 }
 
 export async function excluirFicha(formData: FormData) {

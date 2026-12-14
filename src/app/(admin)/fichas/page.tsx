@@ -13,9 +13,12 @@ import { telefone } from "@/lib/format";
 import { linkWhatsapp } from "@/lib/chamado";
 import { filtrarFichas } from "@/lib/buscaFichas";
 
-export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string; salva?: string }> }) {
   await requireUser();
-  const termo = String((await searchParams).q ?? "").slice(0, 100);
+  const params = await searchParams;
+  const termo = String(params.q ?? "").slice(0, 100);
+  // volta do Salvar (Ver/Editar ou tela da ficha): confirma que gravou
+  const salva = /^\d{1,6}$/.test(params.salva ?? "") ? params.salva : null;
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
 
@@ -68,6 +71,12 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
         </span>
       </div>
 
+      {salva && (
+        <p role="status" className="mb-4 rounded-lg border border-green-600/40 bg-green-600/10 px-4 py-2 text-sm text-green-800">
+          ✓ Ficha nº {salva} salva.
+        </p>
+      )}
+
       <form className="flex flex-wrap items-center gap-3 mb-4" role="search">
         <input
           name="q"
@@ -117,7 +126,14 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
                 <tr key={f.id}>
                   <td className="px-4 py-2">{f.numero}</td>
                   <td className="px-4 py-2">{f.nucleo}</td>
-                  <td className="px-4 py-2">{f.nome}</td>
+                  <td className="px-4 py-2">
+                    {f.nome}
+                    {f.observacao && (
+                      <span className="mt-0.5 block max-w-xs text-xs text-[var(--ink-soft)]" title="Observação">
+                        📝 {f.observacao}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2 whitespace-nowrap">
                     {linkWhatsapp(f.celular) ? (
                       <a
