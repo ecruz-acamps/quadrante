@@ -16,6 +16,7 @@ import { webhookMascarado } from "@/lib/alertaDiscord";
 import { CANAIS, canal, destinoDoCanal } from "@/lib/canaisDiscord";
 import { urlsSugeridas } from "@/lib/entraConfig";
 import { entraConfigurado } from "@/lib/microsoftAuth";
+import { resumoHaAtual } from "@/lib/haEstado";
 
 export default async function ConfiguracoesPage({
   searchParams,
@@ -28,6 +29,7 @@ export default async function ConfiguracoesPage({
   const tunel = await lerStatusTunel();
   const [atualizacao, disponivel] = await Promise.all([lerStatusAtualizacao(), verificarDisponivel()]);
   const missao = await getMissaoAtiva();
+  const ha = await resumoHaAtual();
   const ocultas = await db.pessoa.findMany({
     where: { ocultarNaExportacao: true },
     select: { id: true, nome: true },
@@ -140,6 +142,26 @@ export default async function ConfiguracoesPage({
         <h2 className="font-medium text-[var(--ink)] mb-3">Acesso pela internet (Cloudflare)</h2>
         <TunelCloudflare disponivel={tunel.disponivel} ativo={tunel.ativo} hostname={process.env.TUNEL_HOSTNAME ?? null} />
       </section>
+
+      {ha && (
+        <section id="alta-disponibilidade" className="scroll-mt-4 mt-10">
+          <h2 className="font-medium text-[var(--ink)] mb-3">Alta disponibilidade</h2>
+          <div className="card p-4 text-sm space-y-1">
+            <p>{ha.este}</p>
+            <p>{ha.outro}</p>
+            <p className="text-[var(--ink-soft)]/70">{ha.versoes}</p>
+            {ha.avisos.map((a) => (
+              <p key={a} role="alert" className="mt-2 rounded-lg border border-[var(--signal)]/40 bg-[var(--signal)]/10 px-3 py-2 text-[var(--signal)]">
+                ⚠ {a}
+              </p>
+            ))}
+            {ha.avisos.length === 0 && <p className="text-green-800">✓ Réplica em dia.</p>}
+            <p className="pt-2 text-xs text-[var(--ink-soft)]/60">
+              A troca de servidor é feita no terminal: <code>sudo quadrante-ha estado</code> e <code>sudo quadrante-ha promover</code>.
+            </p>
+          </div>
+        </section>
+      )}
 
       <section id="atualizacao" className="scroll-mt-4 mt-10">
         <h2 className="font-medium text-[var(--ink)] mb-3">Atualização do sistema</h2>

@@ -1,0 +1,13 @@
+[Unit]
+Description=Quadrante · alta disponibilidade: decide o papel no boot (nunca dois ativos)
+Wants=network-online.target
+After=network-online.target ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quadrante-ha boot
+TimeoutStartSec=420
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Quadrante · réplica contínua do banco (Litestream) para o servidor reserva
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# ligado e desligado pelo quadrante-ha (só no servidor ativo); não sobe sozinho no boot
+User=quadrante
+Group=quadrante
+ExecStart=/usr/bin/litestream replicate -config /etc/quadrante-ha/litestream.yml
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true

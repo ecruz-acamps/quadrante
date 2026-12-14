@@ -28,7 +28,10 @@ if [ -d "$DIR/.next" ] && [ ! -s "$DIR/.next/QUADRANTE_VERSAO" ]; then echo "$RO
 passo "Cópia de segurança do banco"
 BANCO="$DIR/prisma/quadrante.db"
 if [ -s "$BANCO" ]; then
-  cp -p "$BANCO" "$BANCO.bak-antes-deploy-$(date +%Y%m%d-%H%M)" || falhou "não foi possível copiar o banco"
+  COPIA="$BANCO.bak-antes-deploy-$(date +%Y%m%d-%H%M)"
+  rm -f "$COPIA"
+  # VACUUM INTO: com o banco em modo WAL, um `cp` do arquivo perderia o que ainda está no -wal
+  ./node_modules/.bin/tsx scripts/copia-banco.ts "$BANCO" "$COPIA" || falhou "não foi possível copiar o banco"
   echo "ok"
 else
   echo "banco não encontrado em $BANCO (seguindo sem cópia)"

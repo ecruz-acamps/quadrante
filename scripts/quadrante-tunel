@@ -26,8 +26,14 @@ case "$1" in
     ( umask 077; printf 'TUNNEL_TOKEN=%s\n' "$TOKEN" > "$ARQ.novo" )
     mv "$ARQ.novo" "$ARQ"
     systemctl daemon-reload
-    systemctl enable "$UNIDADE"
-    systemctl restart "$UNIDADE" # restart (e não só enable --now): com o serviço já ativo, o token novo só vale se reiniciar
+    if [ -s /etc/quadrante-ha/papel ]; then
+      # alta disponibilidade: o túnel não sobe sozinho no boot (quem decide é o quadrante-ha) e só roda no ativo;
+      # o token novo chega à reserva pelo canal da réplica
+      [ "$(cat /etc/quadrante-ha/papel)" = ativo ] && systemctl restart "$UNIDADE"
+    else
+      systemctl enable "$UNIDADE"
+      systemctl restart "$UNIDADE" # restart (e não só enable --now): com o serviço já ativo, o token novo só vale se reiniciar
+    fi
     ;;
   desligar)
     systemctl disable --now "$UNIDADE"
