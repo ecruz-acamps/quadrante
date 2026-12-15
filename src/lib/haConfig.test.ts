@@ -12,6 +12,7 @@ const ok: EntradaHa = {
   webhook: "",
   sshPorta: "",
   chaveOutro: `  ${CHAVE}\n`,
+  trocaAutomatica: true,
 };
 
 test("entrada boa vira as linhas do quadrante-ha", () => {
@@ -19,7 +20,7 @@ test("entrada boa vira as linhas do quadrante-ha", () => {
   assert.ok("linhas" in r);
   assert.equal(
     r.linhas,
-    `papel=ativo\neste_nome=Servidor 1\noutro_nome=Servidor 2\noutro_ip=10.0.0.2\nendereco=quadrante.exemplo.com.br\naviso_webhook=\nssh_porta=22\nchave_outro=${CHAVE}\n`,
+    `papel=ativo\neste_nome=Servidor 1\noutro_nome=Servidor 2\noutro_ip=10.0.0.2\nendereco=quadrante.exemplo.com.br\naviso_webhook=\nssh_porta=22\nchave_outro=${CHAVE}\ntroca_automatica=1\n`,
   );
 });
 
@@ -32,6 +33,9 @@ test("recusa o que quebraria o ha.conf ou o stdin", () => {
   assert.ok("erro" in validarConfigHa({ ...ok, webhook: "https://exemplo.com/hook" }));
   assert.ok("erro" in validarConfigHa({ ...ok, chaveOutro: "ssh-ed25519 AAAA\nchave_outro=x" }));
   assert.ok("erro" in validarConfigHa({ ...ok, sshPorta: "70000" }));
+  // troca automática sem endereço público: não dá para saber se o sistema está no ar
+  assert.ok("erro" in validarConfigHa({ ...ok, endereco: "" }));
+  assert.ok("linhas" in validarConfigHa({ ...ok, endereco: "", trocaAutomatica: false }));
 });
 
 test("IP", () => {

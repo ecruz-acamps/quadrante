@@ -1,4 +1,4 @@
-# Alta disponibilidade ativo-passivo (etapa 1: troca manual assistida)
+# Alta disponibilidade ativo-passivo (etapa 1: troca assistida, depois automática sem testemunha)
 
 Data: 2026-11-26 · Situação: **etapa 1 implementada em 2026-12-14** (`scripts/ha/`, guia em
 `docs/alta-disponibilidade.md`); falta instalar nos dois servidores. Ver "Como ficou na implementação" no fim.
@@ -240,3 +240,28 @@ papel, comandos, regra de boot) é reaproveitado.
   recusa do `promover` com o ativo no ar, aviso de queda, promoção com a última gravação, volta do antigo ativo como
   reserva, `voltar`, troca do arquivo do banco e boot sem alcançar o outro. Falta o teste nos servidores reais
   (roteiro acima), fora de época de acampamento.
+
+## Troca automática sem testemunha (pedido de 2026-12-15)
+
+O dono pediu que, quando o servidor 1 perder o contato com o servidor 2, um assuma e o outro volte sozinho, sem um
+terceiro equipamento. Sem testemunha, o **endereço público** (a Cloudflare) faz o papel do terceiro voto: um ativo
+saudável responde por ele, e um ativo isolado não alcança nem a reserva nem a si mesmo pela internet.
+
+- **Autocerca do ativo:** sem a reserva (envio do batimento falhando) **e** sem o próprio `/api/saude` pelo endereço
+  público por **60 s**, ele se rebaixa (para o túnel e o sistema) e avisa.
+- **Reserva assume** depois de **180 s** sem o ativo pela VPN **e** pelo endereço público, se ela mesma tem internet
+  (testa três endereços conhecidos) e se o último batimento recebido tinha **≤ 120 s** quando o ativo sumiu (réplica
+  fresca). Promove com `promover --automatico` e manda um aviso só.
+- **Ativo com o servidor de pé e o sistema caído:** o canal SFTP ainda responde e o papel dele é `ativo`; a reserva
+  grava `pedido-rebaixar` na pasta dele, espera até 90 s ele virar `reserva` e então assume.
+- **Dois ativos** (ex.: um voltou com a VPN caída e depois ela voltou): cada ativo grava `promovido-em` ao assumir;
+  quem tem o mais antigo se rebaixa.
+- **Não troca (só avisa):** só a VPN caída (o público responde), reserva sem internet, réplica parada.
+- Desligável (`TROCA_AUTOMATICA=0`, pela tela ou `--troca-automatica 0`); exige o endereço público.
+- **Risco aceito:** a Cloudflare fora do ar ao mesmo tempo que a VPN faria o ativo se rebaixar sem necessidade; a
+  reserva assume em seguida (ela também não alcança o público, mas tem internet), então o efeito é uma troca, não uma
+  queda longa. O etcd com testemunha continua como melhoria possível.
+- **Testado** com os dois servidores simulados e uma Cloudflare falsa: só VPN cortada (não troca), reserva sem
+  internet (não troca), ativo isolado (rebaixa em 1 min, reserva assume com os dados, antigo volta como reserva e
+  recebe a réplica), sistema do ativo quebrado com o servidor de pé (pedido de rebaixar e troca), dois ativos (fica o
+  mais novo), réplica parada (não troca e avisa).

@@ -8,7 +8,7 @@ import { validarConfigHa } from "@/lib/haConfig";
 // valores: o que foi enviado, para o formulário não voltar vazio depois de um erro (o React limpa o form ao enviar)
 export type EstadoConfigHa = { erro?: string; ok?: string; valores?: Record<string, string> };
 
-const CAMPOS = ["papel", "esteNome", "outroNome", "outroIp", "endereco", "webhook", "sshPorta", "chaveOutro"] as const;
+const CAMPOS = ["papel", "esteNome", "outroNome", "outroIp", "endereco", "webhook", "sshPorta", "chaveOutro", "trocaAutomatica"] as const;
 
 export async function configurarHaAction(_prev: unknown, fd: FormData): Promise<EstadoConfigHa> {
   await requireRole("SUPER");
@@ -23,6 +23,7 @@ export async function configurarHaAction(_prev: unknown, fd: FormData): Promise<
     webhook: campo("webhook"),
     sshPorta: campo("sshPorta"),
     chaveOutro: campo("chaveOutro"),
+    trocaAutomatica: campo("trocaAutomatica") === "1",
   });
   if ("erro" in v) return { erro: v.erro, valores };
   try {

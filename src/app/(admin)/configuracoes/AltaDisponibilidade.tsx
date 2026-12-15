@@ -157,6 +157,24 @@ export default function AltaDisponibilidade({
             <textarea name="chaveOutro" required rows={2} defaultValue={enviado("chaveOutro") ?? ""} placeholder="ssh-ed25519 AAAA… quadrante-ha@…" className="input font-mono text-xs" />
           </label>
 
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="trocaAutomatica"
+              value="1"
+              defaultChecked={enviado("trocaAutomatica") !== undefined ? enviado("trocaAutomatica") === "1" : (info.papel ? info.trocaAutomatica : true)}
+              className="mt-1"
+            />
+            <span>
+              Troca automática
+              <span className="block text-xs text-[var(--ink-soft)]/70">
+                Se o ativo sumir por 3 minutos (nem pela VPN nem pelo endereço público) e a reserva tiver internet, a reserva assume
+                sozinha. O ativo que perde a VPN e o próprio endereço público se rebaixa em 1 minuto, para nunca haver dois no ar.
+                Quem volta, volta como reserva. Precisa do endereço público.
+              </span>
+            </span>
+          </label>
+
           <details className="text-xs text-[var(--ink-soft)]/70">
             <summary className="cursor-pointer">Avançado</summary>
             <label className="block mt-2">

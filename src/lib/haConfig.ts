@@ -10,6 +10,7 @@ export type EntradaHa = {
   webhook: string; // em branco: mantém o que já está gravado
   sshPorta: string;
   chaveOutro: string;
+  trocaAutomatica: boolean;
 };
 
 const NOME = /^[^"\\$`'\u0000-\u001f\u007f]{1,40}$/;
@@ -45,6 +46,9 @@ export function validarConfigHa(e: EntradaHa): { erro: string } | { linhas: stri
   if (v.webhook && !WEBHOOK.test(v.webhook)) return { erro: "Webhook inválido: copie a URL do webhook do Discord (https://discord.com/api/webhooks/…)." };
   const porta = Number(v.sshPorta);
   if (!/^\d{1,5}$/.test(v.sshPorta) || porta < 1 || porta > 65535) return { erro: "Porta SSH inválida." };
+  if (e.trocaAutomatica && !v.endereco) {
+    return { erro: "A troca automática precisa do endereço público do sistema: é por ele que cada servidor sabe se o sistema está no ar." };
+  }
   if (!CHAVE.test(v.chaveOutro)) return { erro: "Chave do outro servidor inválida: copie a linha inteira (ssh-ed25519 …) que aparece na tela dele." };
   const linhas = [
     `papel=${v.papel}`,
@@ -55,6 +59,7 @@ export function validarConfigHa(e: EntradaHa): { erro: string } | { linhas: stri
     `aviso_webhook=${v.webhook}`,
     `ssh_porta=${v.sshPorta}`,
     `chave_outro=${v.chaveOutro}`,
+    `troca_automatica=${e.trocaAutomatica ? 1 : 0}`,
   ];
   return { linhas: linhas.join("\n") + "\n" };
 }
@@ -69,4 +74,5 @@ export type InfoHa = {
   webhookConfigurado: boolean;
   sshPorta: string | null;
   litestreamInstalado: boolean;
+  trocaAutomatica: boolean;
 };

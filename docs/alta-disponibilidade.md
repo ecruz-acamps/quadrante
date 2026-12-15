@@ -4,8 +4,10 @@ Dois servidores em locais diferentes, ligados pela VPN (FortiClient). Um é o **
 Cloudflare e a réplica ficam ligados nele. O outro é a **reserva**: fica tudo parado, e ela recebe a réplica do
 banco a cada ~1 segundo.
 
-Se o ativo cair, chega um aviso no seu celular. Você entra na reserva e roda **um** comando, e ela assume em cerca
-de 2 minutos. A troca é pelo terminal, porque na reserva o sistema fica parado; a configuração é pela tela. Os dados perdidos ficam em ~1 segundo, e ninguém precisa entrar de novo no sistema.
+Se o ativo cair, a **reserva assume sozinha** em cerca de 4 minutos (3 de espera e ~1 para subir), e chega um aviso
+no seu celular. Quando o servidor que caiu voltar, ele **volta como reserva sozinho**. Os dados perdidos ficam em
+~1 segundo, e ninguém precisa entrar de novo no sistema. A configuração é pela tela. Se preferir decidir você mesmo,
+desligue a "Troca automática": aí a troca é por um comando na reserva.
 
 O desenho completo está em `docs/superpowers/specs/2026-11-26-alta-disponibilidade-ativo-passivo-design.md`.
 
@@ -49,7 +51,8 @@ outro servidor"** da tela do servidor 2, e a do servidor 2 na tela do servidor 1
   - os nomes (ex.: Servidor 1 e Servidor 2);
   - o **IP do servidor 2 na VPN**;
   - o endereço público;
-  - o **webhook do Discord** (o seu canal privado).
+  - o **webhook do Discord** (o seu canal privado);
+  - deixe marcada a **Troca automática** (ela precisa do endereço público).
   
   Depois clique em **Salvar e ligar**.
 - **Servidor 2:** marque **"a reserva"** e preencha o mesmo, com o **IP do servidor 1 na VPN**. Clique em **Salvar e
@@ -80,7 +83,29 @@ autorizar "ssh-ed25519 …"` que o **outro** mostrou.
 - **Backup diário e alarme de silêncio** rodam só no ativo.
 - **Restaurar um backup** pela tela funciona como antes. A réplica recomeça sozinha.
 
-## Quando o servidor ativo cair
+## Quando o servidor ativo cair (troca automática)
+
+Cada servidor olha o outro a cada 30 segundos por dois caminhos: pela **VPN** e pelo **endereço público** (a
+Cloudflare). A regra é:
+
+| Situação | O que acontece |
+|---|---|
+| O ativo não alcança a reserva **nem** o próprio endereço público por **1 minuto** | o ativo se **rebaixa sozinho** (ficou isolado; desliga o túnel) |
+| A reserva não vê o ativo **nem** pela VPN **nem** pelo endereço público por **3 minutos** | a reserva **assume sozinha** e avisa: "🔁 Troca automática…" |
+| O servidor do ativo responde pela VPN, mas o sistema dele caiu | a reserva pede que ele se rebaixe, espera ele confirmar e assume |
+| Os dois se acham ativos (ex.: um voltou de uma queda) | fica o que foi promovido por último; o outro vira reserva e avisa |
+| Quem caiu volta | vê que o outro é o ativo e **fica como reserva**, recebendo a réplica |
+
+Como o ativo isolado se rebaixa em 1 minuto e a reserva só assume depois de 3, nunca ficam dois no ar ao mesmo tempo.
+
+Ela **não** troca sozinha (e só avisa) quando:
+
+- **só a VPN caiu**: o sistema segue no ar pelo endereço público; chega o aviso de réplica parada;
+- **a reserva está sem internet**: assumir não adiantaria, porque ninguém chegaria até ela;
+- **a réplica já estava parada** quando o ativo sumiu (mais de 2 minutos): assumir perderia esses dados. Nesse caso o
+  aviso diz isso, e você decide com `sudo quadrante-ha promover`.
+
+### Troca pelo comando (com a troca automática desligada, ou nos casos acima)
 
 1. Chega no Discord: "🚨 Servidor 1 está FORA DO AR há 3 min …". O aviso repete a cada 15 minutos.
 2. Entre no **servidor 2** e rode:
@@ -122,6 +147,7 @@ desligar a reserva, basta desligá-la: o ativo avisa que a réplica parou e segu
 | `sudo quadrante-ha estado` | qualquer um | papel dos dois, idade da réplica, serviços |
 | `sudo quadrante-ha promover` | reserva | esta máquina assume (recusa se o outro ainda for o ativo) |
 | `sudo quadrante-ha promover --forcar` | reserva | assume mesmo sem confirmar o outro (pede `FORCAR`; só com certeza de que o outro está desligado) |
+| `sudo quadrante-ha configurar … --troca-automatica 0` | qualquer um | desliga a troca automática (também pela tela) |
 | `sudo quadrante-ha voltar` | reserva | troca planejada: o outro se rebaixa e esta assume |
 | `sudo quadrante-ha rebaixar` | ativo | esta máquina deixa de ser o ativo |
 
@@ -131,7 +157,9 @@ O registro de tudo fica em `/var/log/quadrante/ha.log`.
 
 | Aviso | O que fazer |
 |---|---|
-| 🚨 Servidor X está FORA DO AR | `sudo quadrante-ha promover` no outro |
+| 🔁 Troca automática: … ASSUMIU | nada; quando o servidor que caiu voltar, ele vira reserva sozinho |
+| ⚠ … se rebaixou sozinho (ficou isolado) | nada; confira a internet/VPN daquele servidor |
+| 🚨 Servidor X está FORA DO AR | com a troca automática ligada, o aviso diz por que ela não assumiu; se quiser, `sudo quadrante-ha promover` no outro |
 | ⚠ Réplica atrasada / não alcança pela VPN | o sistema segue no ar; confira a VPN (FortiClient) |
 | ⚠ Servidor X voltou, mas não alcança o outro | confira qual deve ser o ativo e rode `promover` nele |
 | ⚠ Não consegui atualizar a reserva | veja o `ha.log` na reserva |

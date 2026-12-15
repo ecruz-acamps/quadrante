@@ -18,6 +18,13 @@
 #  Comandos (como root):
 #    quadrante-ha estado                      mostra o papel, o outro servidor e a idade da réplica
 #    quadrante-ha promover [--forcar] [-s]    ESTA máquina assume (só se o outro não estiver no ar como ativo)
+#
+#  Troca automática (TROCA_AUTOMATICA=1, precisa do endereço público):
+#    - a reserva assume sozinha se, por 3 min, não vê o ativo nem pela VPN nem pelo endereço público, e ela mesma tem
+#      internet; se o servidor do ativo ainda responde pelo canal (só o sistema caiu), ela pede que ele se rebaixe e só
+#      assume quando ele confirmar;
+#    - o ativo que fica 60 s sem a reserva E sem o próprio endereço público se rebaixa sozinho (antes dos 3 min);
+#    - quem volta vira reserva; se os dois se acharem ativos, fica o promovido por último.
 #    quadrante-ha rebaixar                    ESTA máquina deixa de ser o ativo (manutenção)
 #    quadrante-ha voltar                      volta planejada: o outro se rebaixa e ESTA assume (~1 min fora do ar)
 #    quadrante-ha configurar ...              prepara este servidor (ver `quadrante-ha ajuda`)
@@ -45,7 +52,9 @@ CHAVE="$HA_ETC/id_ed25519"
 ENTRADA="$HA_CHROOT/quadrante"   # onde o outro escreve
 BANCO="$HA_APP/prisma/quadrante.db"
 
-AVISO_APOS_SEG=180      # outro fora do ar há 3 min: avisa
+AVISO_APOS_SEG=180      # outro fora do ar há 3 min: avisa (ou, com a troca automática, a reserva assume)
+ISOLADO_SEG=60          # ativo sem a reserva E sem o próprio endereço público há 60 s: se rebaixa sozinho (bem antes dos 3 min)
+SINAL_ANTES_SEG=120     # troca automática só se a réplica estava em dia quando o ativo sumiu
 AVISO_REPETE_SEG=900    # e repete a cada 15 min
 REPLICA_ATRASO_SEG=300  # réplica parada há 5 min com o ativo no ar: avisa
 CONFIRMA_IDADE_SEG=60   # promover com réplica mais velha que isto pede confirmação
@@ -66,8 +75,11 @@ carregar_conf() {
   # shellcheck disable=SC1090
   . "$CONF"
   : "${OUTRO_IP:?OUTRO_IP faltando em $CONF}" "${ESTE_NOME:=este servidor}" "${OUTRO_NOME:=o outro servidor}"
-  : "${SSH_PORTA:=22}" "${APP_PORTA:=4008}" "${ENDERECO_PUBLICO:=}" "${AVISO_WEBHOOK:=}"
+  : "${SSH_PORTA:=22}" "${APP_PORTA:=4008}" "${ENDERECO_PUBLICO:=}" "${AVISO_WEBHOOK:=}" "${TROCA_AUTOMATICA:=0}"
 }
+
+# a troca automática precisa do endereço público: é por ele que cada um sabe se o sistema está no ar para as pessoas
+troca_automatica() { [ "$TROCA_AUTOMATICA" = 1 ] && [ -n "$ENDERECO_PUBLICO" ]; }
 
 papel() { cat "$HA_ETC/papel" 2>/dev/null || echo "sem-papel"; }
 
@@ -77,6 +89,10 @@ gravar_papel() {
   printf '%s\n' "$p" > "$HA_ETC/papel.novo" && chmod 644 "$HA_ETC/papel.novo" && mv "$HA_ETC/papel.novo" "$HA_ETC/papel"
   # a cópia que o outro lê pelo SFTP (raiz do chroot: só root escreve)
   printf '%s\n' "$p" > "$HA_CHROOT/papel.novo" && chmod 644 "$HA_CHROOT/papel.novo" && mv "$HA_CHROOT/papel.novo" "$HA_CHROOT/papel"
+  # quando virou ativo: se um dia os dois se acharem ativos, fica o promovido por último
+  if [ "$p" = ativo ]; then
+    date +%s > "$HA_CHROOT/promovido-em.novo" && chmod 644 "$HA_CHROOT/promovido-em.novo" && mv "$HA_CHROOT/promovido-em.novo" "$HA_CHROOT/promovido-em"
+  fi
   registrar "papel = $p"
 }
 
@@ -119,7 +135,15 @@ papel_do_outro() { remoto_ler /papel 2>/dev/null | head -n 1 | tr -d '[:space:]'
 
 saude() { curl -fsS -m 6 -o /dev/null "$1" 2>/dev/null; }
 outro_responde_vpn() { saude "http://$OUTRO_IP:$APP_PORTA/api/saude"; }
-endereco_publico_responde() { [ -n "$ENDERECO_PUBLICO" ] && saude "https://$ENDERECO_PUBLICO/api/saude"; }
+endereco_publico_responde() { [ -n "$ENDERECO_PUBLICO" ] && saude "${HA_PUBLICO_URL:-https://$ENDERECO_PUBLICO/api/saude}"; }
+# este servidor tem internet? (endereços neutros, fora da Cloudflare e da VPN)
+tem_internet() {
+  local u
+  for u in ${HA_INTERNET_URLS:-https://www.google.com/generate_204 https://1.1.1.1/ https://www.microsoft.com/}; do
+    curl -fsS -m 6 -o /dev/null "$u" 2>/dev/null && return 0
+  done
+  return 1
+}
 
 # ---------- aviso no celular do dono (canal privado do Discord: o app do Discord no celular notifica) ----------
 avisar() {
@@ -231,6 +255,7 @@ cmd_estado() {
   bat=$(idade "$ENTRADA/batimento")
   echo "Este servidor:   $ESTE_NOME — papel: $p — versão $(versao_local | cut -c1-7)"
   echo "Outro servidor:  $OUTRO_NOME ($OUTRO_IP) — papel: $po"
+  if troca_automatica; then echo "Troca automática: ligada"; else echo "Troca automática: desligada (troca com: quadrante-ha promover)"; fi
   if [ "$p" = reserva ]; then
     echo "Réplica recebida: última mudança há ${idr:-?} s; último sinal do ativo há ${bat:-?} s"
   else
@@ -244,10 +269,11 @@ cmd_estado() {
 # ---------- promover ----------
 cmd_promover() {
   carregar_conf
-  local forcar="" sem_perguntas=""
+  local forcar="" sem_perguntas="" automatico=""
   for a in "$@"; do
     case "$a" in
       --forcar) forcar=1 ;;
+      --automatico) sem_perguntas=1; automatico=1 ;; # a troca automática manda o próprio aviso
       -s|--sim) sem_perguntas=1 ;;
       *) falha "opção desconhecida: $a" ;;
     esac
@@ -316,7 +342,7 @@ cmd_promover() {
   iniciar_ativo
   local msg
   msg="✅ $ESTE_NOME assumiu como ATIVO às $(date '+%H:%M') (réplica de ${idr:-?} s atrás)."
-  avisar "$msg"
+  [ -n "$automatico" ] || avisar "$msg"
   echo "$msg"
   [ -n "$sem_perguntas" ] || echo "Quando $OUTRO_NOME voltar, ele fica como reserva sozinho e passa a receber a réplica."
 }
@@ -372,11 +398,23 @@ gravar_estado_app() {
 }
 
 tick_ativo() {
-  # o outro pediu (comando `voltar` rodado lá)
+  # o outro pediu (comando `voltar`, ou a troca automática porque o sistema aqui não responde)
   if [ -e "$ENTRADA/pedido-rebaixar" ]; then
-    registrar "$OUTRO_NOME pediu para eu me rebaixar (voltar)"
+    registrar "$OUTRO_NOME pediu para eu me rebaixar ($(cut -d" " -f2- "$ENTRADA/pedido-rebaixar" 2>/dev/null))"
     cmd_rebaixar >/dev/null
     return
+  fi
+  # os dois ativos (este ficou travado ou isolado e o outro assumiu): fica o promovido por último
+  local po; po=$(papel_do_outro)
+  if [ "$po" = ativo ]; then
+    local meu outro_em
+    meu=$(cat "$HA_CHROOT/promovido-em" 2>/dev/null || echo 0)
+    outro_em=$(remoto_ler /promovido-em 2>/dev/null | tr -dc '0-9')
+    if [ "${outro_em:-0}" -ge "$meu" ]; then
+      cmd_rebaixar >/dev/null
+      avisar "ℹ $ESTE_NOME encontrou $OUTRO_NOME como ATIVO (assumiu enquanto este estava fora) e virou reserva sozinho."
+      return
+    fi
   fi
   # se o arquivo do banco foi trocado (restauração de backup), o Litestream precisa recomeçar
   local inode; inode=$(stat -c %i "$BANCO" 2>/dev/null || echo 0)
@@ -397,12 +435,27 @@ tick_ativo() {
   if [ -n "$falhou" ]; then
     [ -e "$HA_ETC/estado/sem-reserva-desde" ] || date +%s > "$HA_ETC/estado/sem-reserva-desde"
     local desde; desde=$(( $(agora) - $(cat "$HA_ETC/estado/sem-reserva-desde") ))
+    # isolado: nem a reserva nem o próprio endereço público respondem. As pessoas já não chegam aqui e a reserva vai
+    # assumir em 3 min; este se rebaixa antes (60 s), para nunca haver dois ativos quando a ligação voltar.
+    if troca_automatica && ! endereco_publico_responde; then
+      [ -e "$HA_ETC/estado/isolado-desde" ] || date +%s > "$HA_ETC/estado/isolado-desde"
+      local iso; iso=$(( $(agora) - $(cat "$HA_ETC/estado/isolado-desde") ))
+      if [ "$iso" -ge "$ISOLADO_SEG" ]; then
+        registrar "isolado há ${iso} s (sem $OUTRO_NOME e sem o endereço público): rebaixando sozinho"
+        cmd_rebaixar >/dev/null
+        rm -f "$HA_ETC/estado/isolado-desde"
+        avisar "⚠ $ESTE_NOME ficou isolado (sem internet e sem VPN) e se rebaixou sozinho para $OUTRO_NOME assumir. Quando a ligação voltar, ele fica como reserva."
+        return
+      fi
+    else
+      rm -f "$HA_ETC/estado/isolado-desde"
+    fi
     if [ "$desde" -ge "$REPLICA_ATRASO_SEG" ]; then
       avisar_com_intervalo sem-reserva "⚠ $ESTE_NOME (ativo) não alcança $OUTRO_NOME pela VPN há $((desde / 60)) min: a réplica do banco está parada. O sistema segue no ar. Confira a VPN."
     fi
   else
     if [ -e "$HA_ETC/estado/aviso-sem-reserva" ]; then avisar "✅ A réplica para $OUTRO_NOME voltou a funcionar."; fi
-    rm -f "$HA_ETC/estado/sem-reserva-desde"; limpar_aviso sem-reserva
+    rm -f "$HA_ETC/estado/sem-reserva-desde" "$HA_ETC/estado/isolado-desde"; limpar_aviso sem-reserva
   fi
   servico_ativo litestream || avisar_com_intervalo litestream "⚠ O Litestream (réplica do banco) não está rodando em $ESTE_NOME. Veja: journalctl -u quadrante-litestream"
   gravar_estado_app ativo "$( [ -n "$falhou" ] && echo "" || echo reserva )"
@@ -421,8 +474,15 @@ tick_reserva() {
   local pub=""; endereco_publico_responde && pub=1
   local marca="$HA_ETC/estado/fora-desde"
   if [ -z "$vpn" ] && [ -z "$pub" ]; then
-    [ -e "$marca" ] || date +%s > "$marca"
+    if [ ! -e "$marca" ]; then
+      date +%s > "$marca"
+      # há quanto tempo a réplica já estava parada quando o ativo sumiu (para não assumir com dados velhos)
+      local b0; b0=$(idade "$ENTRADA/batimento"); echo "${b0:-999999}" > "$HA_ETC/estado/sinal-ao-sumir"
+    fi
     local fora; fora=$(( $(agora) - $(cat "$marca") ))
+    if [ "$fora" -ge "$AVISO_APOS_SEG" ] && troca_automatica && trocar_sozinho "$fora"; then
+      return
+    fi
     if [ "$fora" -ge "$AVISO_APOS_SEG" ]; then
       local idr; idr=$(ultima_mudanca_recebida)
       avisar_com_intervalo fora "🚨 $OUTRO_NOME está FORA DO AR há $((fora / 60)) min (não responde pela VPN nem pelo endereço público). Para $ESTE_NOME assumir, entre nele e rode: sudo quadrante-ha promover   (última mudança recebida há ${idr:-?} s)"
@@ -454,6 +514,44 @@ tick_reserva() {
     fi
   fi
   gravar_estado_app reserva "$(awk '{print $2}' "$ENTRADA/batimento" 2>/dev/null)"
+}
+
+# Troca automática (na reserva, com o ativo fora do ar há 3 min pela VPN e pelo endereço público).
+# Devolve 0 se assumiu; 1 se não pôde (e já avisou o porquê).
+trocar_sozinho() {
+  local fora="$1"
+  if ! tem_internet; then
+    registrar "troca automática: ESTE servidor está sem internet; não assumo (o problema pode ser daqui)"
+    return 1
+  fi
+  local sinal; sinal=$(cat "$HA_ETC/estado/sinal-ao-sumir" 2>/dev/null || echo 999999)
+  if [ "$sinal" -gt "$SINAL_ANTES_SEG" ]; then
+    avisar_com_intervalo auto-recusada "⚠ $OUTRO_NOME está fora do ar, mas NÃO assumi sozinho: a réplica já estava parada havia $((sinal / 60)) min quando ele sumiu (assumir perderia esses dados). Se quiser assumir assim mesmo: sudo quadrante-ha promover"
+    return 1
+  fi
+  local po; po=$(papel_do_outro)
+  case "$po" in
+    ativo)
+      # o servidor responde pelo canal, mas o sistema dele não: pede que ele se rebaixe e só assume quando ele confirmar
+      local pedido; pedido=$(mktemp); echo "$(agora) sistema fora do ar há $((fora / 60)) min" > "$pedido"
+      remoto_enviar "$pedido" /quadrante/pedido-rebaixar; rm -f "$pedido"
+      local i; for i in $(seq 1 18); do sleep 5; [ "$(papel_do_outro)" = reserva ] && break; done
+      if [ "$(papel_do_outro)" != reserva ]; then
+        avisar_com_intervalo auto-recusada "⚠ O sistema em $OUTRO_NOME não responde, mas ele não se rebaixou quando pedi (travado?). Não assumi para não haver dois ativos. Confira $OUTRO_NOME."
+        return 1
+      fi
+      sleep 5 ;;
+    reserva|"") ;; # rebaixado, ou fora do ar (se só estivesse isolado, já teria se rebaixado aos 60 s)
+    *) return 1 ;;
+  esac
+  registrar "troca automática: $OUTRO_NOME fora do ar há ${fora} s; assumindo"
+  if ( cmd_promover --automatico >/dev/null 2>&1 ); then
+    rm -f "$HA_ETC/estado/fora-desde"; limpar_aviso fora
+    avisar "🔁 Troca automática: $OUTRO_NOME ficou fora do ar por $((fora / 60)) min e $ESTE_NOME ASSUMIU às $(date '+%H:%M'). Ninguém precisa fazer nada; quando $OUTRO_NOME voltar, ele vira reserva sozinho."
+    return 0
+  fi
+  avisar_com_intervalo auto-recusada "🚨 A troca automática FALHOU em $ESTE_NOME (detalhes em $HA_LOG). Rode: sudo quadrante-ha promover"
+  return 1
 }
 
 cmd_tick() {
@@ -504,7 +602,7 @@ cmd_boot() {
 
 # ---------- configurar (uma vez em cada servidor) ----------
 cmd_configurar() {
-  local papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta=22 pelo_app=""
+  local papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta=22 pelo_app="" auto=1
   while [ $# -gt 0 ]; do
     case "$1" in
       --pelo-app) pelo_app=1; shift ;;
@@ -515,6 +613,7 @@ cmd_configurar() {
       --aviso-webhook) webhook="$2"; shift 2 ;;
       --endereco) endereco="$2"; shift 2 ;;
       --ssh-porta) porta="$2"; shift 2 ;;
+      --troca-automatica) auto="$2"; shift 2 ;;
       *) falha "opção desconhecida: $1 (veja: quadrante-ha ajuda)" ;;
     esac
   done
@@ -525,6 +624,8 @@ cmd_configurar() {
   [ -z "$webhook" ] || webhook_valido "$webhook" || falha "Webhook inválido: copie a URL do webhook do Discord (https://discord.com/api/webhooks/…)"
   [[ "$porta" =~ ^[0-9]{1,5}$ ]] && [ "$porta" -ge 1 ] && [ "$porta" -le 65535 ] || falha "Porta SSH inválida."
   [[ "$endereco" =~ ^[A-Za-z0-9.-]{0,253}$ ]] || falha "Endereço público: só o nome (ex.: quadrante.exemplo.com.br)"
+  [ "$auto" = 0 ] || [ "$auto" = 1 ] || falha "--troca-automatica 0|1"
+  [ "$auto" = 0 ] || [ -n "$endereco" ] || falha "A troca automática precisa do endereço público do sistema (é por ele que cada servidor sabe se o sistema está no ar)."
 
   install -d -m 755 "$HA_ETC" "$HA_ETC/estado"
   umask 077
@@ -537,6 +638,7 @@ SSH_PORTA="$porta"
 APP_PORTA="4008"
 ENDERECO_PUBLICO="$endereco"
 AVISO_WEBHOOK="$webhook"
+TROCA_AUTOMATICA="$auto"
 CONF
   chmod 600 "$CONF"
   umask 022
@@ -634,20 +736,20 @@ chave_publica() {
 # info: JSON com o papel, a configuração (sem o webhook) e a chave pública deste servidor (criada se ainda não existe)
 cmd_info() {
   local chave; chave=$(chave_publica)
-  local ESTE_NOME="" OUTRO_NOME="" OUTRO_IP="" ENDERECO_PUBLICO="" AVISO_WEBHOOK="" SSH_PORTA=""
+  local ESTE_NOME="" OUTRO_NOME="" OUTRO_IP="" ENDERECO_PUBLICO="" AVISO_WEBHOOK="" SSH_PORTA="" TROCA_AUTOMATICA=""
   # shellcheck disable=SC1090
   [ -r "$CONF" ] && . "$CONF"
   P="$(cat "$HA_ETC/papel" 2>/dev/null)" C="$chave" EN="$ESTE_NOME" ON="$OUTRO_NOME" OI="$OUTRO_IP" EP="$ENDERECO_PUBLICO" \
-    WH="${AVISO_WEBHOOK:+1}" SP="$SSH_PORTA" LS="$(command -v "$LITESTREAM" >/dev/null && echo 1)" node -e '
+    WH="${AVISO_WEBHOOK:+1}" SP="$SSH_PORTA" TA="$TROCA_AUTOMATICA" LS="$(command -v "$LITESTREAM" >/dev/null && echo 1)" node -e '
     const e = process.env;
     process.stdout.write(JSON.stringify({ papel: e.P || null, chavePublica: e.C, esteNome: e.EN || null, outroNome: e.ON || null,
       outroIp: e.OI || null, endereco: e.EP || null, webhookConfigurado: e.WH === "1", sshPorta: e.SP || null,
-      litestreamInstalado: e.LS === "1" }));'
+      litestreamInstalado: e.LS === "1", trocaAutomatica: e.TA === "1" }));'
 }
 
 # configurar-app: lê "chave=valor" do stdin (um por linha) e configura; webhook em branco mantém o atual
 cmd_configurar_app() {
-  local linha k v papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta="22" chave_outro=""
+  local linha k v papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta="22" chave_outro="" auto="1"
   while IFS= read -r linha; do
     k="${linha%%=*}"; v="${linha#*=}"
     case "$k" in
@@ -659,6 +761,7 @@ cmd_configurar_app() {
       endereco) endereco="$v" ;;
       ssh_porta) porta="$v" ;;
       chave_outro) chave_outro="$v" ;;
+      troca_automatica) auto="$v" ;;
       "") ;;
       *) falha "campo desconhecido: $k" ;;
     esac
@@ -668,7 +771,7 @@ cmd_configurar_app() {
   chave_valida "$chave_outro" || falha "Chave do outro servidor inválida: copie a linha inteira (ssh-ed25519 …) que aparece na tela dele."
   [ "$chave_outro" != "$(chave_publica)" ] || falha "Essa é a chave DESTE servidor. Cole a chave que aparece na tela do outro."
   cmd_configurar --pelo-app --papel "$papel_ini" --outro-ip "$outro_ip" --este-nome "$este" --outro-nome "$outro" \
-    --aviso-webhook "$webhook" --endereco "$endereco" --ssh-porta "$porta"
+    --aviso-webhook "$webhook" --endereco "$endereco" --ssh-porta "$porta" --troca-automatica "$auto"
   install -d -m 755 /etc/ssh/quadrante-ha
   printf 'restrict %s\n' "$chave_outro" > /etc/ssh/quadrante-ha/authorized_keys # só o outro servidor
   chmod 644 /etc/ssh/quadrante-ha/authorized_keys
