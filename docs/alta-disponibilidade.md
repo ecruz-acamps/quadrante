@@ -26,7 +26,14 @@ Tudo é feito em **Configurações › Alta disponibilidade**, em cada um dos do
 
 ### 1. Atualizar os dois servidores
 
-Em cada um, rode o instalador de novo. Ele instala o Litestream e as peças da alta disponibilidade, mas não liga nada:
+Em cada um, rode o instalador de novo (comando abaixo), de preferência fora do horário de uso. **Desta vez use o
+instalador, não o botão**: o botão roda o script de atualização que já está no servidor, e o antigo não consegue aplicar
+migrações do banco com o sistema no ar (o banco em modo WAL fica sempre aberto pelo app). O instalador compila a versão
+nova ao lado, com o sistema funcionando, e só troca no fim (alguns segundos de reinício); também instala o Litestream,
+o etcd e as peças da alta disponibilidade, sem ligar nada. Se falhar, o sistema segue no ar com a versão anterior.
+É a **última vez** que o instalador é necessário: daí em diante o botão "Atualizar o sistema" mantém essas peças em dia
+sozinho (e já aplica as migrações com o sistema no ar). Se a versão já estiver compilada e no ar, o instalador não
+recompila nem reinicia nada.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/quadrante/main/install.sh | sudo bash
@@ -78,10 +85,17 @@ autorizar "ssh-ed25519 …"` que o **outro** mostrou.
 ## No dia a dia
 
 - **Nada muda para quem usa o sistema.**
-- **Atualizar o sistema** continua pelo botão em Configurações (no ativo). A reserva se atualiza sozinha para a mesma
-  versão em alguns minutos.
+- **Atualizar o sistema** continua pelo botão em Configurações (no ativo). Ele também instala as peças da alta
+  disponibilidade da versão nova. A reserva se atualiza sozinha para a mesma versão em alguns minutos, com as peças.
 - **Backup diário e alarme de silêncio** rodam só no ativo.
 - **Restaurar um backup** pela tela funciona como antes. A réplica recomeça sozinha.
+
+## Testemunha (terceiro voto, recomendado)
+
+Com uma máquina pequena num terceiro lugar (por exemplo uma VM gratuita da OCI), quem decide qual servidor é o ativo
+passa a ser a maioria de três votos, e não mais o endereço público. A troca fica mais rápida (~1 min) e segura mesmo
+com a VPN entre os dois servidores caída. O passo a passo está em `docs/testemunha-oci.md`. Sem a testemunha, vale a
+regra abaixo.
 
 ## Quando o servidor ativo cair (troca automática)
 
@@ -150,6 +164,8 @@ desligar a reserva, basta desligá-la: o ativo avisa que a réplica parou e segu
 | `sudo quadrante-ha configurar … --troca-automatica 0` | qualquer um | desliga a troca automática (também pela tela) |
 | `sudo quadrante-ha voltar` | reserva | troca planejada: o outro se rebaixa e esta assume |
 | `sudo quadrante-ha rebaixar` | ativo | esta máquina deixa de ser o ativo |
+| `sudo quadrante-ha testemunha estado` | qualquer um | votos do etcd no ar e quem segura a chave do ativo |
+| `sudo quadrante-ha testemunha preparar …` / `entrar` | ativo / reserva | liga a testemunha (veja `docs/testemunha-oci.md`) |
 
 O registro de tudo fica em `/var/log/quadrante/ha.log`.
 

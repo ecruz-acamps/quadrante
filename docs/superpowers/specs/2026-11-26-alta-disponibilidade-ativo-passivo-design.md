@@ -265,3 +265,31 @@ saudável responde por ele, e um ativo isolado não alcança nem a reserva nem a
   internet (não troca), ativo isolado (rebaixa em 1 min, reserva assume com os dados, antigo volta como reserva e
   recebe a réplica), sistema do ativo quebrado com o servidor de pé (pedido de rebaixar e troca), dois ativos (fica o
   mais novo), réplica parada (não troca e avisa).
+
+## Testemunha na OCI e componentes pela atualização (pedido de 2026-12-15)
+
+- **Terceiro voto com etcd** (3.6.17, sha256 fixo), sem PostgreSQL ainda: os dois servidores e uma VM pequena (OCI São
+  Paulo). O ativo é quem segura `/quadrante/ativo` com prazo (lease) de 30 s, renovado pelo serviço
+  `quadrante-ha-guarda` a cada 5 s. O mesmo etcd serve depois ao Patroni, se o banco virar PostgreSQL.
+- **Regras:** o ativo sem renovar por 12 s se rebaixa (o túnel primeiro); a reserva assume com a chave livre por 20 s,
+  a réplica fresca (≤ 120 s) e o outro sem se dizer ativo (se ele se diz ativo, recebe `pedido-rebaixar`); o sistema
+  travado com o servidor de pé faz o ativo soltar a chave depois de 2,5 min, se a reserva está lá; o boot do antigo
+  ativo só volta como ativo se pegar a chave. `promover` passa a exigir a chave (`--forcar` continua existindo).
+- **"Armada":** até a chave ser vista funcionando, cada servidor segue no modo sem testemunha, para a instalação não
+  provocar trocas.
+- **Certificados** próprios (autoridade criada no `preparar` e apagada em seguida); `skip-client-san-verification`
+  porque a VPN pode fazer NAT. etcd com tempos para WAN (batimento 250 ms, eleição 2,5 s).
+- **Todo `etcdctl` com `timeout`:** o teste mostrou que o `keep-alive --once` espera para sempre com um membro
+  travado, e o ativo isolado não se rebaixaria a tempo.
+- **Risco aceito:** se os três ficarem sem se ver (a VPN inteira caída), ninguém tem maioria e o ativo se rebaixa: o
+  sistema para até a rede voltar. Por isso o guia pede caminhos independentes (Tailscale/WireGuard quando o FortiGate
+  fica no local de um dos servidores).
+- **Testado** na simulação com três etcd reais e TLS: desligar o ativo (a reserva assumiu com os dados, o antigo voltou
+  como reserva e recebeu a réplica), ativo isolado (rebaixou em ~20 s, a reserva assumiu aos ~58 s), testemunha fora
+  (nada mudou, aviso e aviso de volta), sistema travado com o servidor de pé (troca), réplica parada (não assumiu e
+  avisou).
+- **Componentes pela atualização:** `scripts/instalar-componentes.sh` (usado pelo `install.sh`) e o auxiliar de root
+  `quadrante-sistema componentes` (sudo fixo, commit pelo stdin), chamado ao fim do `atualizar.sh` e pela reserva
+  depois de se atualizar. Ele instala a partir de `/var/lib/quadrante-componentes` (cópia do repositório só do root,
+  endereço em `/etc/quadrante/repositorio`, gravado pelo `install.sh`), só com commits publicados lá: a pasta do app é
+  do usuário do app e não pode virar caminho para root. Troca arquivos por rename e só reinicia o que já rodava.

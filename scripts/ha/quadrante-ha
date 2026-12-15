@@ -31,6 +31,16 @@
 #    quadrante-ha autorizar "<chave>"         autoriza a chave pública do outro servidor no canal
 #    quadrante-ha tick                        (timer, a cada 30 s) vigia, réplica, cópias e avisos
 #    quadrante-ha boot                        (no boot) decide o papel sem nunca criar dois ativos
+#
+#  Testemunha (terceiro voto, p.ex. uma máquina pequena na OCI): etcd nos dois servidores e nela. Quem é o ativo é
+#  quem segura a chave /quadrante/ativo no etcd (com prazo de 30 s, renovado a cada 5 s). Com ela ligada:
+#    - o ativo que fica 12 s sem conseguir renovar (sem maioria: isolado) se rebaixa sozinho;
+#    - a reserva assume quando a chave fica livre por 20 s (o prazo dela já venceu) e a réplica estava em dia;
+#    - só quem tem a maioria (2 dos 3) pode pegar a chave: nunca dois ativos, mesmo com a VPN entre eles caída.
+#    quadrante-ha testemunha preparar --ip-este A --ip-outro B --ip-testemunha C   (no ativo, uma vez)
+#    quadrante-ha testemunha entrar           (no outro servidor, depois do preparar)
+#    quadrante-ha testemunha estado|pacote|desligar
+#    quadrante-ha guarda                      (serviço) cuida da chave a cada 5 s
 # =====================================================================================================================
 set -uo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -200,6 +210,8 @@ if [ -n "$HA_SIMULAR" ]; then
       app) nohup node "$HA_SIM_APP" "$HA_SIM_APP_PORTA" >/dev/null 2>&1 9>&- & ;;
       litestream) nohup "$LITESTREAM" replicate -config "$HA_ETC/litestream.yml" >>"$HA_ETC/sim/litestream.log" 2>&1 9>&- & ;;
       tunel) nohup sleep 100000 >/dev/null 2>&1 9>&- & ;;
+      etcd) nohup "${ETCD:-etcd}" --config-file "$HA_ETCD_ETC/etcd.yml" >>"$HA_ETC/sim/etcd.log" 2>&1 9>&- & ;;
+      guarda) nohup "$0" guarda >>"$HA_ETC/sim/guarda.log" 2>&1 9>&- & ;;
     esac
     echo $! > "$HA_ETC/sim/$1.pid"
   }
@@ -210,6 +222,8 @@ else
       app) como_app pm2 pid quadrante 2>/dev/null | grep -qE '^[1-9][0-9]*$' ;;
       litestream) systemctl is-active --quiet quadrante-litestream ;;
       tunel) systemctl is-active --quiet quadrante-cloudflared ;;
+      etcd) systemctl is-active --quiet quadrante-etcd ;;
+      guarda) systemctl is-active --quiet quadrante-ha-guarda ;;
     esac
   }
   servico_iniciar() {
@@ -217,6 +231,8 @@ else
       app) como_app pm2 startOrReload "$HA_APP/ecosystem.config.cjs" --update-env >/dev/null 2>&1 && como_app pm2 save --force >/dev/null 2>&1 ;;
       litestream) systemctl start quadrante-litestream ;;
       tunel) [ -s "$HA_TUNEL_ENV" ] && systemctl start quadrante-cloudflared ;;
+      etcd) systemctl enable --now quadrante-etcd >/dev/null 2>&1 ;;
+      guarda) systemctl enable --now quadrante-ha-guarda >/dev/null 2>&1 ;;
     esac
   }
   servico_parar() {
@@ -224,9 +240,11 @@ else
       app) como_app pm2 delete quadrante >/dev/null 2>&1; como_app pm2 save --force >/dev/null 2>&1; true ;;
       litestream) systemctl stop quadrante-litestream ;;
       tunel) systemctl stop quadrante-cloudflared ;;
+      etcd) systemctl disable --now quadrante-etcd >/dev/null 2>&1; true ;;
+      guarda) systemctl disable --now quadrante-ha-guarda >/dev/null 2>&1; true ;;
     esac
   }
-  migrar_banco() { como_app bash -c "cd '$HA_APP' && npx prisma migrate deploy" >> "$HA_LOG" 2>&1; }
+  migrar_banco() { como_app bash -c "cd '$HA_APP' && node --no-warnings scripts/migrar-banco.mjs" >> "$HA_LOG" 2>&1; }
 fi
 
 iniciar_ativo() {
@@ -245,6 +263,87 @@ parar_tudo() {
   servico_parar litestream
 }
 
+# ---------- testemunha: a chave /quadrante/ativo no etcd (3 votos: os dois servidores e a testemunha) ----------
+HA_ETCD_ETC="${HA_ETCD_ETC:-/etc/quadrante-etcd}"      # certificados e etcd.yml deste membro
+HA_ETCD_DADOS="${HA_ETCD_DADOS:-/var/lib/quadrante-etcd}"
+ETCDCTL="${ETCDCTL:-etcdctl}"
+TCONF="$HA_ETC/testemunha.conf"                         # ETCD_ENDPOINTS, MEMBRO_NOME, TESTEMUNHA_IP
+CHAVE_ATIVO=/quadrante/ativo
+LEASE_ARQ="$HA_ETC/estado/lease"
+LEASE_TTL=30              # a chave do ativo vence 30 s depois da última renovação
+GUARDA_INTERVALO=5        # o guarda renova (ativo) ou olha (reserva) a cada 5 s
+ISOLADO_TESTEMUNHA_SEG=12 # ativo sem renovar há 12 s: se rebaixa (bem antes de a chave vencer e a reserva assumir)
+AUSENTE_SEG=20            # a reserva só assume com a chave livre há 20 s (ela já venceu: o ativo parou há 30 s ou mais)
+APP_TRAVADO_SEG="${HA_APP_TRAVADO_SEG:-150}"       # o sistema no ativo sem responder há 2,5 min (o tick já tentou religar): passa para a reserva
+
+testemunha_ligada() { [ -r "$TCONF" ]; }
+# "armada": este servidor já viu a chave funcionando (o ativo a segurou; a reserva a viu com o ativo). Antes disso
+# (instalação, os três ainda subindo) vale o modo sem testemunha, para ninguém se rebaixar nem assumir por engano.
+testemunha_armada() { testemunha_ligada && [ -e "$HA_ETC/estado/testemunha-armada" ]; }
+armar_testemunha() {
+  [ -e "$HA_ETC/estado/testemunha-armada" ] && return 0
+  mkdir -p "$HA_ETC/estado"; date +%s > "$HA_ETC/estado/testemunha-armada"
+  registrar "testemunha: a chave do ativo está funcionando; a troca automática passa a ser decidida por ela"
+}
+carregar_testemunha() {
+  # shellcheck disable=SC2034 # MEMBRO_NOME e TESTEMUNHA_IP vêm do arquivo (informativos)
+  ETCD_ENDPOINTS="" MEMBRO_NOME="" TESTEMUNHA_IP=""
+  # shellcheck disable=SC1090
+  . "$TCONF"
+}
+ectl_args() {
+  ECTL=("$ETCDCTL" --endpoints="$ETCD_ENDPOINTS" --cacert="$HA_ETCD_ETC/ca.crt" --cert="$HA_ETCD_ETC/membro.crt"
+    --key="$HA_ETCD_ETC/membro.key" --dial-timeout=3s --command-timeout=5s)
+}
+# todo comando com limite de tempo: com um membro travado, alguns (o keep-alive --once) esperariam para sempre e o
+# guarda não se rebaixaria a tempo
+ectl() { ectl_args; timeout 8 "${ECTL[@]}" "$@" 9>&-; }
+# quem segura a chave (vazio = ninguém); falha se não há maioria
+dono_da_chave() { ectl get "$CHAVE_ATIVO" --print-value-only 2>/dev/null; }
+
+# pega (ou renova) a chave para ESTE servidor.
+# 0 = é deste servidor; 1 = é do outro; 2 = sem maioria (isolado) ou erro
+pegar_chave() {
+  local lease dono r
+  lease=$(cat "$LEASE_ARQ" 2>/dev/null)
+  if [ -n "$lease" ] && ectl lease keep-alive --once "$lease" >/dev/null 2>&1; then
+    dono=$(dono_da_chave) || return 2
+    [ "$dono" = "$ESTE_NOME" ] && return 0
+    [ -n "$dono" ] && return 1
+  fi
+  dono=$(dono_da_chave) || return 2
+  [ -n "$dono" ] && [ "$dono" != "$ESTE_NOME" ] && return 1
+  lease=$(ectl lease grant "$LEASE_TTL" 2>/dev/null | awk '/granted/{print $2}')
+  [ -n "$lease" ] || return 2
+  # livre: cria; ainda com o nome deste (prazo antigo, de antes de reiniciar): passa para o prazo novo
+  if [ -z "$dono" ]; then
+    r=$(printf 'create("%s") = "0"\n\nput %s "%s" --lease=%s\n\n\n' "$CHAVE_ATIVO" "$CHAVE_ATIVO" "$ESTE_NOME" "$lease" | ectl txn 2>/dev/null | head -n 1)
+  else
+    r=$(printf 'value("%s") = "%s"\n\nput %s "%s" --lease=%s\n\n\n' "$CHAVE_ATIVO" "$ESTE_NOME" "$CHAVE_ATIVO" "$ESTE_NOME" "$lease" | ectl txn 2>/dev/null | head -n 1)
+  fi
+  if [ "$r" = SUCCESS ]; then
+    mkdir -p "$HA_ETC/estado"; echo "$lease" > "$LEASE_ARQ"
+    return 0
+  fi
+  ectl lease revoke "$lease" >/dev/null 2>&1
+  dono=$(dono_da_chave) || return 2
+  [ -n "$dono" ] && [ "$dono" != "$ESTE_NOME" ] && return 1
+  return 2
+}
+# solta a chave (rebaixar): a reserva não precisa esperar o prazo vencer
+soltar_chave() {
+  local lease; lease=$(cat "$LEASE_ARQ" 2>/dev/null)
+  [ -n "$lease" ] && ectl lease revoke "$lease" >/dev/null 2>&1
+  rm -f "$LEASE_ARQ"
+  return 0
+}
+# quantos membros do etcd respondem, e de quantos (a lista vem do próprio etcd)
+membros_no_ar() { ectl endpoint health --cluster 2>&1 | grep -c "is healthy"; }
+total_membros() {
+  local n; n=$(ectl member list 2>/dev/null | grep -c ", started, ")
+  [ "${n:-0}" -gt 0 ] && echo "$n" || echo 3
+}
+
 # ---------- estado ----------
 cmd_estado() {
   carregar_conf
@@ -255,7 +354,12 @@ cmd_estado() {
   bat=$(idade "$ENTRADA/batimento")
   echo "Este servidor:   $ESTE_NOME — papel: $p — versão $(versao_local | cut -c1-7)"
   echo "Outro servidor:  $OUTRO_NOME ($OUTRO_IP) — papel: $po"
-  if troca_automatica; then echo "Troca automática: ligada"; else echo "Troca automática: desligada (troca com: quadrante-ha promover)"; fi
+  if testemunha_ligada; then
+    carregar_testemunha
+    local dono; dono=$(dono_da_chave) || dono="? (sem maioria)"
+    echo "Troca automática: pela testemunha ($(membros_no_ar) de $(total_membros) votos no ar; chave do ativo com: ${dono:-ninguém})"
+  elif troca_automatica; then echo "Troca automática: ligada (sem testemunha: pelo endereço público)"
+  else echo "Troca automática: desligada (troca com: quadrante-ha promover)"; fi
   if [ "$p" = reserva ]; then
     echo "Réplica recebida: última mudança há ${idr:-?} s; último sinal do ativo há ${bat:-?} s"
   else
@@ -287,6 +391,27 @@ cmd_promover() {
     motivo="$OUTRO_NOME responde pela VPN e diz que é o ATIVO"
   elif [ -z "$po" ] && endereco_publico_responde; then
     motivo="$OUTRO_NOME não responde pela VPN, mas o endereço público ($ENDERECO_PUBLICO) está no ar: ele provavelmente segue ativo"
+  fi
+  # com a testemunha, quem decide é a chave no etcd (e não o endereço público)
+  local kpid=""
+  if testemunha_armada; then
+    carregar_testemunha
+    motivo=""
+    if [ "$po" = ativo ]; then
+      motivo="$OUTRO_NOME responde pela VPN e diz que é o ATIVO"
+    else
+      pegar_chave
+      case $? in
+        0) # segura a chave enquanto promove (pode passar dos 30 s do prazo); se a promoção falhar, solta
+           ectl_args
+           "${ECTL[@]}" lease keep-alive "$(cat "$LEASE_ARQ")" >/dev/null 2>&1 9>&- &
+           kpid=$!
+           # shellcheck disable=SC2064
+           trap "kill $kpid 2>/dev/null; soltar_chave" EXIT ;;
+        1) motivo="a testemunha diz que $OUTRO_NOME é o ativo (ele segura a chave)" ;;
+        *) motivo="sem maioria no etcd (este servidor não alcança nem a testemunha nem $OUTRO_NOME): ele pode estar ativo" ;;
+      esac
+    fi
   fi
   if [ -n "$motivo" ]; then
     if [ -z "$forcar" ]; then
@@ -340,6 +465,7 @@ cmd_promover() {
   rm -f "$ENTRADA/pedido-rebaixar"
   gravar_papel ativo
   iniciar_ativo
+  if [ -n "$kpid" ]; then kill "$kpid" 2>/dev/null; trap - EXIT; fi
   local msg
   msg="✅ $ESTE_NOME assumiu como ATIVO às $(date '+%H:%M') (réplica de ${idr:-?} s atrás)."
   [ -n "$automatico" ] || avisar "$msg"
@@ -353,6 +479,7 @@ cmd_rebaixar() {
   diz "Rebaixando $ESTE_NOME a reserva."
   parar_tudo
   gravar_papel reserva
+  if testemunha_ligada; then carregar_testemunha; soltar_chave; fi
   rm -f "$ENTRADA/pedido-rebaixar"
   echo "Pronto: $ESTE_NOME é reserva (sistema, túnel e réplica parados aqui)."
 }
@@ -389,11 +516,14 @@ enviar_se_mudou() { # arquivo local, destino remoto, nome do controle
 gravar_estado_app() {
   local p="$1" po="$2" bat; bat=$(idade "$ENTRADA/batimento")
   local versao_outro; versao_outro=$(cut -d' ' -f3 "$ENTRADA/batimento" 2>/dev/null)
+  local votos=""; testemunha_ligada && votos=$(cat "$HA_ETC/estado/votos" 2>/dev/null)
   mkdir -p "$(dirname "$HA_ESTADO_APP")"
-  P="$p" PO="$po" BAT="${bat:-}" VL="$(versao_local)" VO="${versao_outro:-}" EN="$ESTE_NOME" ON="$OUTRO_NOME" node -e '
+  P="$p" PO="$po" BAT="${bat:-}" VL="$(versao_local)" VO="${versao_outro:-}" EN="$ESTE_NOME" ON="$OUTRO_NOME" VT="$votos" node -e '
     const e = process.env;
+    const [votosNoAr, votosTotal] = (e.VT || "").split(" ").map(Number);
     process.stdout.write(JSON.stringify({ atualizadoEm: new Date().toISOString(), papel: e.P, papelOutro: e.PO || null,
-      esteNome: e.EN, outroNome: e.ON, versao: e.VL, versaoOutro: e.VO || null, sinalOutroSeg: e.BAT ? Number(e.BAT) : null }));
+      esteNome: e.EN, outroNome: e.ON, versao: e.VL, versaoOutro: e.VO || null, sinalOutroSeg: e.BAT ? Number(e.BAT) : null,
+      testemunha: e.VT ? { votosNoAr, votosTotal } : null }));
   ' > "$HA_ESTADO_APP.novo" 2>/dev/null && chmod 644 "$HA_ESTADO_APP.novo" && mv "$HA_ESTADO_APP.novo" "$HA_ESTADO_APP"
 }
 
@@ -405,8 +535,9 @@ tick_ativo() {
     return
   fi
   # os dois ativos (este ficou travado ou isolado e o outro assumiu): fica o promovido por último
+  # (com a testemunha, quem resolve é a chave: o guarda rebaixa quem não a tem)
   local po; po=$(papel_do_outro)
-  if [ "$po" = ativo ]; then
+  if [ "$po" = ativo ] && ! testemunha_armada; then
     local meu outro_em
     meu=$(cat "$HA_CHROOT/promovido-em" 2>/dev/null || echo 0)
     outro_em=$(remoto_ler /promovido-em 2>/dev/null | tr -dc '0-9')
@@ -437,7 +568,7 @@ tick_ativo() {
     local desde; desde=$(( $(agora) - $(cat "$HA_ETC/estado/sem-reserva-desde") ))
     # isolado: nem a reserva nem o próprio endereço público respondem. As pessoas já não chegam aqui e a reserva vai
     # assumir em 3 min; este se rebaixa antes (60 s), para nunca haver dois ativos quando a ligação voltar.
-    if troca_automatica && ! endereco_publico_responde; then
+    if ! testemunha_armada && troca_automatica && ! endereco_publico_responde; then
       [ -e "$HA_ETC/estado/isolado-desde" ] || date +%s > "$HA_ETC/estado/isolado-desde"
       local iso; iso=$(( $(agora) - $(cat "$HA_ETC/estado/isolado-desde") ))
       if [ "$iso" -ge "$ISOLADO_SEG" ]; then
@@ -458,6 +589,7 @@ tick_ativo() {
     rm -f "$HA_ETC/estado/sem-reserva-desde" "$HA_ETC/estado/isolado-desde"; limpar_aviso sem-reserva
   fi
   servico_ativo litestream || avisar_com_intervalo litestream "⚠ O Litestream (réplica do banco) não está rodando em $ESTE_NOME. Veja: journalctl -u quadrante-litestream"
+  vigiar_testemunha
   gravar_estado_app ativo "$( [ -n "$falhou" ] && echo "" || echo reserva )"
 }
 
@@ -480,12 +612,16 @@ tick_reserva() {
       local b0; b0=$(idade "$ENTRADA/batimento"); echo "${b0:-999999}" > "$HA_ETC/estado/sinal-ao-sumir"
     fi
     local fora; fora=$(( $(agora) - $(cat "$marca") ))
-    if [ "$fora" -ge "$AVISO_APOS_SEG" ] && troca_automatica && trocar_sozinho "$fora"; then
+    if [ "$fora" -ge "$AVISO_APOS_SEG" ] && ! testemunha_armada && troca_automatica && trocar_sozinho "$fora"; then
       return
     fi
     if [ "$fora" -ge "$AVISO_APOS_SEG" ]; then
       local idr; idr=$(ultima_mudanca_recebida)
-      avisar_com_intervalo fora "🚨 $OUTRO_NOME está FORA DO AR há $((fora / 60)) min (não responde pela VPN nem pelo endereço público). Para $ESTE_NOME assumir, entre nele e rode: sudo quadrante-ha promover   (última mudança recebida há ${idr:-?} s)"
+      if testemunha_armada; then
+        avisar_com_intervalo fora "🚨 $OUTRO_NOME está FORA DO AR há $((fora / 60)) min e a troca pela testemunha não aconteceu (veja: sudo quadrante-ha testemunha estado). Para assumir assim mesmo: sudo quadrante-ha promover   (última mudança recebida há ${idr:-?} s)"
+      else
+        avisar_com_intervalo fora "🚨 $OUTRO_NOME está FORA DO AR há $((fora / 60)) min (não responde pela VPN nem pelo endereço público). Para $ESTE_NOME assumir, entre nele e rode: sudo quadrante-ha promover   (última mudança recebida há ${idr:-?} s)"
+      fi
     fi
   else
     if [ -e "$HA_ETC/estado/aviso-fora" ]; then avisar "✅ $OUTRO_NOME voltou a responder."; fi
@@ -509,11 +645,33 @@ tick_reserva() {
       if [ -z "$HA_SIMULAR" ]; then
         ( como_app bash "$HA_APP/scripts/ha/atualizar-reserva.sh" "$alvo" >> "$HA_LOG" 2>&1 \
           && registrar "reserva atualizada para ${alvo:0:7}" \
+          && { printf '%s\n' "$alvo" | quadrante-sistema componentes >> "$HA_LOG" 2>&1 || registrar "componentes não atualizados (veja /var/log/quadrante/componentes.log)"; } \
           || avisar "⚠ Não consegui atualizar $ESTE_NOME (reserva) para a versão ${alvo:0:7} do ativo. Detalhes em $HA_LOG" ) 9>&- &
       fi
     fi
   fi
+  vigiar_testemunha
   gravar_estado_app reserva "$(awk '{print $2}' "$ENTRADA/batimento" 2>/dev/null)"
+}
+
+# os 3 votos no ar? (aviso se um membro do etcd some por 5 min: com 2 de 3 tudo funciona, mas sem folga)
+vigiar_testemunha() {
+  testemunha_ligada || { rm -f "$HA_ETC/estado/votos"; return 0; }
+  carregar_testemunha
+  servico_ativo guarda || servico_iniciar guarda || true
+  servico_ativo etcd || servico_iniciar etcd || true
+  local n t; n=$(membros_no_ar); t=$(total_membros)
+  echo "$n $t" > "$HA_ETC/estado/votos"
+  if [ "$n" -lt "$t" ]; then
+    [ -e "$HA_ETC/estado/votos-faltando-desde" ] || date +%s > "$HA_ETC/estado/votos-faltando-desde"
+    local d; d=$(( $(agora) - $(cat "$HA_ETC/estado/votos-faltando-desde") ))
+    if [ "$d" -ge "$REPLICA_ATRASO_SEG" ]; then
+      avisar_com_intervalo votos "⚠ Alta disponibilidade: $ESTE_NOME só alcança $n de $t votos do etcd há $((d / 60)) min (a testemunha ou o outro servidor está fora). O sistema segue no ar, mas sem a troca automática segura se mais alguém cair. Veja: sudo quadrante-ha testemunha estado"
+    fi
+  else
+    if [ -e "$HA_ETC/estado/aviso-votos" ]; then avisar "✅ Os $t votos do etcd voltaram (vistos de $ESTE_NOME)."; fi
+    rm -f "$HA_ETC/estado/votos-faltando-desde"; limpar_aviso votos
+  fi
 }
 
 # Troca automática (na reserva, com o ativo fora do ar há 3 min pela VPN e pelo endereço público).
@@ -578,6 +736,7 @@ cmd_boot() {
     ativo) ;;
     *) registrar "boot: sem papel"; return ;;
   esac
+  if testemunha_armada; then boot_com_testemunha; return; fi
   # era o ativo: só volta como ativo se o outro confirmar que é a reserva
   local po="" i espera="${HA_BOOT_ESPERA_SEG:-300}" # a VPN pode demorar a subir depois de uma queda de luz
   for i in $(seq 0 10 "$espera"); do
@@ -597,6 +756,310 @@ cmd_boot() {
       parar_tudo
       gravar_papel reserva
       avisar "⚠ $ESTE_NOME voltou, mas não alcança $OUTRO_NOME pela VPN. Ficou como RESERVA para não haver dois ativos. Confira qual deve ser o ativo e rode lá: sudo quadrante-ha promover" ;;
+  esac
+}
+
+# era o ativo e a testemunha está ligada: volta como ativo só se conseguir a chave (maioria: 2 dos 3)
+boot_com_testemunha() {
+  carregar_testemunha
+  servico_iniciar etcd || true
+  local r=2 i espera="${HA_BOOT_ESPERA_SEG:-300}"
+  for i in $(seq 0 10 "$espera"); do
+    pegar_chave; r=$?
+    [ "$r" != 2 ] && break
+    sleep 10
+  done
+  if [ "$r" = 0 ] && [ "$(papel_do_outro)" != ativo ]; then
+    registrar "boot: a chave do ativo é deste servidor; volto como ativo"
+    iniciar_ativo
+    return
+  fi
+  parar_tudo
+  gravar_papel reserva
+  soltar_chave
+  case "$r" in
+    0|1) avisar "ℹ $ESTE_NOME voltou e encontrou $OUTRO_NOME como ATIVO (assumiu enquanto este estava fora). $ESTE_NOME ficou como reserva e passa a receber a réplica." ;;
+    *) avisar "⚠ $ESTE_NOME voltou, mas não alcança a maioria (nem a testemunha nem $OUTRO_NOME). Ficou como RESERVA para não haver dois ativos. Veja: sudo quadrante-ha testemunha estado" ;;
+  esac
+}
+
+# ---------- guarda (serviço, com a testemunha ligada): a chave do ativo a cada 5 s ----------
+G_ULTIMO_OK="" G_AUSENTE="" G_SINAL="" G_APP_FALHA="" G_PEDIU=""
+
+# rebaixa já (sem esperar o tick): o túnel primeiro, para as pessoas deixarem de chegar aqui
+guarda_rebaixar() {
+  servico_parar tunel
+  ( flock -w 120 9 || exit 1; [ "$(papel)" = ativo ] && cmd_rebaixar >/dev/null 2>&1 ) 9>"$HA_ETC/estado/tick.trava"
+  avisar "$1"
+  G_ULTIMO_OK=$(agora)
+}
+
+guarda_ativo() {
+  G_AUSENTE=""
+  pegar_chave
+  case $? in
+    0) G_ULTIMO_OK=$(agora); armar_testemunha ;;
+    1) testemunha_armada && guarda_rebaixar "⚠ $ESTE_NOME se rebaixou: a testemunha diz que $OUTRO_NOME é o ativo (ele segura a chave)."
+       return ;;
+    *) local d=$(( $(agora) - G_ULTIMO_OK ))
+       if testemunha_armada && [ "$d" -ge "$ISOLADO_TESTEMUNHA_SEG" ]; then
+         registrar "guarda: sem maioria há ${d} s (isolado); rebaixando"
+         guarda_rebaixar "⚠ $ESTE_NOME ficou isolado (sem a testemunha e sem $OUTRO_NOME) e se rebaixou sozinho para $OUTRO_NOME assumir. Quando a ligação voltar, ele fica como reserva."
+       fi
+       return ;;
+  esac
+  # o servidor está de pé, mas o sistema aqui não responde (o tick já tentou religar): passa para a reserva
+  if saude "http://127.0.0.1:${HA_SIM_APP_PORTA:-$APP_PORTA}/api/saude"; then G_APP_FALHA=""; return; fi
+  [ -n "$G_APP_FALHA" ] || G_APP_FALHA=$(agora)
+  if [ $(( $(agora) - G_APP_FALHA )) -ge "$APP_TRAVADO_SEG" ] && [ "$(papel_do_outro)" = reserva ]; then
+    G_APP_FALHA=""
+    guarda_rebaixar "⚠ O sistema em $ESTE_NOME não respondia havia $((APP_TRAVADO_SEG / 60)) min (o servidor está de pé). $ESTE_NOME se rebaixou para $OUTRO_NOME assumir."
+  fi
+}
+
+guarda_reserva() {
+  G_APP_FALHA="" G_ULTIMO_OK=$(agora)
+  local dono
+  if ! dono=$(dono_da_chave); then G_AUSENTE=""; return; fi # sem maioria: nunca assume
+  if [ -n "$dono" ]; then
+    G_AUSENTE="" G_PEDIU=""
+    [ "$dono" != "$ESTE_NOME" ] && armar_testemunha
+    return
+  fi
+  testemunha_armada || return 0
+  if [ -z "$G_AUSENTE" ]; then
+    G_AUSENTE=$(agora)
+    G_SINAL=$(idade "$ENTRADA/batimento"); G_SINAL=${G_SINAL:-999999}
+    registrar "guarda: a chave do ativo está livre (último sinal de $OUTRO_NOME há $G_SINAL s)"
+  fi
+  local livre=$(( $(agora) - G_AUSENTE ))
+  [ "$livre" -ge "$AUSENTE_SEG" ] || return 0
+  if [ "$G_SINAL" -gt "$SINAL_ANTES_SEG" ]; then
+    avisar_com_intervalo auto-recusada "⚠ Ninguém segura a chave do ativo (o sistema está fora do ar), mas NÃO assumi sozinho: a réplica já estava parada havia $((G_SINAL / 60)) min quando $OUTRO_NOME parou (assumir perderia esses dados). Se quiser assumir assim mesmo: sudo quadrante-ha promover"
+    return 0
+  fi
+  # o outro ainda se diz ativo, mas soltou a chave (guarda dele parado?): pede que se rebaixe e espera o tick dele
+  if [ "$(papel_do_outro)" = ativo ]; then
+    if [ -z "$G_PEDIU" ]; then
+      G_PEDIU=1
+      local pedido; pedido=$(mktemp); echo "$(agora) a chave do ativo está livre há ${livre} s" > "$pedido"
+      remoto_enviar "$pedido" /quadrante/pedido-rebaixar; rm -f "$pedido"
+      registrar "guarda: $OUTRO_NOME ainda se diz ativo sem a chave; pedi que se rebaixe"
+    fi
+    return 0
+  fi
+  registrar "guarda: chave livre há ${livre} s; assumindo"
+  if ( flock -w 120 9 || exit 1; [ "$(papel)" = ativo ] || cmd_promover --automatico ) 9>"$HA_ETC/estado/tick.trava" >/dev/null 2>&1; then
+    G_AUSENTE="" G_PEDIU=""
+    rm -f "$HA_ETC/estado/fora-desde"; limpar_aviso fora; limpar_aviso auto-recusada
+    avisar "🔁 Troca automática: $OUTRO_NOME parou e $ESTE_NOME ASSUMIU às $(date '+%H:%M') (decidido com a testemunha). Ninguém precisa fazer nada; quando $OUTRO_NOME voltar, ele vira reserva sozinho."
+  else
+    avisar_com_intervalo auto-recusada "🚨 A troca automática FALHOU em $ESTE_NOME (detalhes em $HA_LOG). Rode: sudo quadrante-ha promover"
+  fi
+}
+
+cmd_guarda() {
+  carregar_conf
+  testemunha_ligada || { echo "testemunha não configurada neste servidor"; exit 0; }
+  mkdir -p "$HA_ETC/estado"
+  registrar "guarda: iniciado"
+  G_ULTIMO_OK=$(agora)
+  while :; do
+    [ -r "$CONF" ] && testemunha_ligada || { registrar "guarda: testemunha desligada; saindo"; exit 0; }
+    # shellcheck disable=SC1090
+    . "$CONF"; carregar_testemunha
+    case "$(papel)" in
+      ativo) guarda_ativo ;;
+      reserva) guarda_reserva ;;
+    esac
+    sleep "$GUARDA_INTERVALO"
+  done
+}
+
+# ---------- testemunha: preparar (no ativo), entrar (no outro), estado, pacote, desligar ----------
+nome_membro() { echo "q-${1//./-}"; }
+
+gerar_etcd_yml() { # nome ip cluster token
+  cat <<YML
+# gerado por quadrante-ha testemunha preparar (não editar à mão): um dos 3 votos da alta disponibilidade
+name: $1
+data-dir: /var/lib/quadrante-etcd
+listen-peer-urls: https://$2:2380
+listen-client-urls: https://$2:2379
+initial-advertise-peer-urls: https://$2:2380
+advertise-client-urls: https://$2:2379
+initial-cluster: $3
+initial-cluster-token: $4
+initial-cluster-state: new
+# os três ficam em lugares diferentes: tempos maiores que o padrão, para uma oscilação da rede não trocar o líder
+heartbeat-interval: 250
+election-timeout: 2500
+auto-compaction-mode: periodic
+auto-compaction-retention: "1h"
+quota-backend-bytes: 104857600
+log-level: warn
+client-transport-security:
+  cert-file: /etc/quadrante-etcd/membro.crt
+  key-file: /etc/quadrante-etcd/membro.key
+  trusted-ca-file: /etc/quadrante-etcd/ca.crt
+  client-cert-auth: true
+  # vale o certificado assinado pela autoridade deste preparar, venha de que IP vier (a VPN pode fazer NAT)
+  skip-client-san-verification: true
+peer-transport-security:
+  cert-file: /etc/quadrante-etcd/membro.crt
+  key-file: /etc/quadrante-etcd/membro.key
+  trusted-ca-file: /etc/quadrante-etcd/ca.crt
+  client-cert-auth: true
+  skip-client-san-verification: true
+YML
+}
+
+gerar_certificado() { # pasta nome ip
+  local ext; ext=$(mktemp)
+  printf 'subjectAltName=IP:%s\nextendedKeyUsage=serverAuth,clientAuth\nkeyUsage=digitalSignature,keyEncipherment\n' "$3" > "$ext"
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$1/$2.key" -subj "/CN=$2" -out "$1/$2.csr" >/dev/null 2>&1 &&
+    openssl x509 -req -in "$1/$2.csr" -CA "$1/ca.crt" -CAkey "$1/ca.key" -CAcreateserial -days 3650 -sha256 \
+      -extfile "$ext" -out "$1/$2.crt" >/dev/null 2>&1
+  local r=$?; rm -f "$ext"; return $r
+}
+
+# instala este membro do etcd a partir de uma pasta (ca.crt, membro.crt, membro.key, etcd.yml, testemunha.conf)
+instalar_membro() {
+  local d="$1" grupo=quadrante-etcd
+  for f in ca.crt membro.crt membro.key etcd.yml testemunha.conf; do [ -s "$d/$f" ] || falha "pacote incompleto (falta $f)"; done
+  servico_parar guarda; servico_parar etcd
+  if [ -n "$HA_SIMULAR" ]; then grupo=root
+  else id quadrante-etcd >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$HA_ETCD_DADOS" --shell /usr/sbin/nologin quadrante-etcd
+  fi
+  install -d -m 750 -o root -g "$grupo" "$HA_ETCD_ETC"
+  install -m 644 "$d/ca.crt" "$HA_ETCD_ETC/ca.crt"
+  install -m 644 "$d/membro.crt" "$HA_ETCD_ETC/membro.crt"
+  install -m 640 -o root -g "$grupo" "$d/membro.key" "$HA_ETCD_ETC/membro.key"
+  sed -e "s#/etc/quadrante-etcd/#$HA_ETCD_ETC/#g" -e "s#^data-dir: .*#data-dir: $HA_ETCD_DADOS#" "$d/etcd.yml" > "$HA_ETCD_ETC/etcd.yml"
+  chmod 644 "$HA_ETCD_ETC/etcd.yml"
+  # o etcd só guarda quem é o ativo: começa do zero a cada preparar
+  rm -rf "$HA_ETCD_DADOS"
+  install -d -m 700 -o "$([ -n "$HA_SIMULAR" ] && echo root || echo quadrante-etcd)" "$HA_ETCD_DADOS"
+  install -m 600 "$d/testemunha.conf" "$TCONF"
+  rm -f "$LEASE_ARQ" "$HA_ETC/estado/testemunha-armada" "$HA_ETC/estado/votos" "$HA_ETC/estado/votos-faltando-desde"
+  servico_iniciar etcd || falha "não consegui ligar o etcd (veja: journalctl -u quadrante-etcd)"
+  servico_iniciar guarda || falha "não consegui ligar o guarda (veja: journalctl -u quadrante-ha-guarda)"
+}
+
+cmd_testemunha_preparar() {
+  carregar_conf
+  local ip_este="" ip_outro="" ip_t=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --ip-este) ip_este="$2"; shift 2 ;;
+      --ip-outro) ip_outro="$2"; shift 2 ;;
+      --ip-testemunha) ip_t="$2"; shift 2 ;;
+      *) falha "opção desconhecida: $1" ;;
+    esac
+  done
+  ip_valido "$ip_este" && ip_valido "$ip_outro" && ip_valido "$ip_t" ||
+    falha "use: quadrante-ha testemunha preparar --ip-este <IP deste> --ip-outro <IP de $OUTRO_NOME> --ip-testemunha <IP da testemunha>"
+  [ "$ip_este" != "$ip_outro" ] && [ "$ip_este" != "$ip_t" ] && [ "$ip_outro" != "$ip_t" ] || falha "os três IPs precisam ser diferentes."
+  command -v openssl >/dev/null || falha "falta o openssl"
+  command -v "${ETCD:-etcd}" >/dev/null && command -v "$ETCDCTL" >/dev/null || falha "falta o etcd: rode o install.sh de novo neste servidor"
+  [ -n "$(papel_do_outro)" ] || falha "não alcanço $OUTRO_NOME pelo canal da réplica: configure a alta disponibilidade nos dois antes"
+
+  local d; d=$(mktemp -d)
+  local ne no nt cluster endpoints token
+  ne=$(nome_membro "$ip_este"); no=$(nome_membro "$ip_outro"); nt=$(nome_membro "$ip_t")
+  cluster="$ne=https://$ip_este:2380,$no=https://$ip_outro:2380,$nt=https://$ip_t:2380"
+  endpoints="https://$ip_este:2379,https://$ip_outro:2379,https://$ip_t:2379"
+  token="quadrante-$(openssl rand -hex 8)"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$d/ca.key" -out "$d/ca.crt" \
+    -days 3650 -subj "/CN=quadrante-etcd-ca" >/dev/null 2>&1 || { rm -rf "$d"; falha "não consegui criar a autoridade certificadora"; }
+  local m ip nome
+  for m in este outro testemunha; do
+    case "$m" in este) ip=$ip_este; nome=$ne ;; outro) ip=$ip_outro; nome=$no ;; testemunha) ip=$ip_t; nome=$nt ;; esac
+    gerar_certificado "$d" "$nome" "$ip" || { rm -rf "$d"; falha "não consegui criar o certificado de $nome"; }
+    mkdir -p "$d/$m"
+    cp "$d/ca.crt" "$d/$m/ca.crt"; cp "$d/$nome.crt" "$d/$m/membro.crt"; cp "$d/$nome.key" "$d/$m/membro.key"
+    gerar_etcd_yml "$nome" "$ip" "$cluster" "$token" > "$d/$m/etcd.yml"
+    printf 'ETCD_ENDPOINTS="%s"\nMEMBRO_NOME="%s"\nTESTEMUNHA_IP="%s"\n' "$endpoints" "$nome" "$ip_t" > "$d/$m/testemunha.conf"
+  done
+  rm -f "$d/testemunha/testemunha.conf"
+  rm -f "$d/ca.key" # a autoridade só serve para esta vez: para trocar algo, rode o preparar de novo
+  tar czf "$d/outro.tgz" -C "$d/outro" . && tar czf "$d/testemunha.tgz" -C "$d/testemunha" . || { rm -rf "$d"; falha "não consegui montar os pacotes"; }
+
+  if ! remoto_enviar "$d/outro.tgz" /quadrante/etcd-pacote.tgz; then rm -rf "$d"; falha "não consegui enviar o pacote para $OUTRO_NOME"; fi
+  instalar_membro "$d/este"
+  umask 077
+  { echo "-----INICIO PACOTE TESTEMUNHA QUADRANTE-----"; base64 -w 76 "$d/testemunha.tgz"; echo "-----FIM PACOTE TESTEMUNHA QUADRANTE-----"; } > "$HA_ETC/etcd-pacote-testemunha.txt"
+  umask 022
+  rm -rf "$d"
+  registrar "testemunha preparada: $ESTE_NOME=$ip_este, $OUTRO_NOME=$ip_outro, testemunha=$ip_t"
+  cat <<FIM
+
+✓ $ESTE_NOME pronto (etcd ligado, esperando os outros dois votos).
+
+1) No $OUTRO_NOME rode:
+
+     sudo quadrante-ha testemunha entrar
+
+2) Na máquina da testemunha (a da OCI), rode o instalador e cole o pacote abaixo quando ele pedir
+   (o pacote tem a chave da testemunha: não mande por e-mail nem cole em chat; para ver de novo: sudo quadrante-ha testemunha pacote):
+
+     curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/quadrante/main/scripts/ha/testemunha/instalar-testemunha.sh -o instalar-testemunha.sh
+     sudo bash instalar-testemunha.sh
+
+FIM
+  cat "$HA_ETC/etcd-pacote-testemunha.txt"
+  echo
+  echo "3) Confira em 1 minuto: sudo quadrante-ha testemunha estado   (3 de 3 votos e a chave com $ESTE_NOME)"
+}
+
+cmd_testemunha_entrar() {
+  carregar_conf
+  local p="$ENTRADA/etcd-pacote.tgz"
+  [ -s "$p" ] || falha "o pacote não chegou de $OUTRO_NOME. Rode lá primeiro: sudo quadrante-ha testemunha preparar …"
+  local d; d=$(mktemp -d)
+  tar xzf "$p" -C "$d" --no-same-owner || { rm -rf "$d"; falha "pacote corrompido"; }
+  instalar_membro "$d"
+  rm -rf "$d"; rm -f "$p"
+  registrar "testemunha: $ESTE_NOME entrou"
+  echo "✓ $ESTE_NOME entrou. Falta a testemunha (o instalador na máquina da OCI). Confira: sudo quadrante-ha testemunha estado"
+}
+
+cmd_testemunha_estado() {
+  carregar_conf
+  testemunha_ligada || { echo "Testemunha: não configurada (troca automática pelo endereço público, se ligada)."; return 0; }
+  carregar_testemunha
+  local e nome
+  echo "Votos (etcd):"
+  for e in ${ETCD_ENDPOINTS//,/ }; do
+    nome="${e#https://}"; nome="${nome%:*}"
+    if ETCD_ENDPOINTS="$e" ectl endpoint health >/dev/null 2>&1; then echo "  ✓ $nome"; else echo "  ✗ $nome (não responde daqui)"; fi
+  done
+  local dono; if dono=$(dono_da_chave); then echo "Chave do ativo: ${dono:-ninguém}"; else echo "Chave do ativo: ? (sem maioria daqui)"; fi
+  if testemunha_armada; then echo "Troca automática: decidida pela testemunha"
+  else echo "Troca automática: ainda pelo modo sem testemunha (a chave ainda não foi vista funcionando daqui)"; fi
+  if servico_ativo guarda; then echo "  guarda: ligado"; else echo "  guarda: parado"; fi
+  if servico_ativo etcd; then echo "  etcd: ligado"; else echo "  etcd: parado"; fi
+}
+
+cmd_testemunha_desligar() {
+  carregar_conf
+  if testemunha_ligada; then carregar_testemunha; [ "$(papel)" = ativo ] || soltar_chave; fi
+  servico_parar guarda; servico_parar etcd
+  rm -rf "$HA_ETCD_DADOS"
+  rm -f "$TCONF" "$LEASE_ARQ" "$HA_ETC/estado/testemunha-armada" "$HA_ETC/estado/votos" "$HA_ETC/estado/votos-faltando-desde" "$HA_ETC/etcd-pacote-testemunha.txt"
+  registrar "testemunha desligada neste servidor"
+  echo "✓ testemunha desligada em $ESTE_NOME (a troca automática volta a ser pelo endereço público, se ligada)."
+}
+
+cmd_testemunha() {
+  local sub="${1:-estado}"; shift || true
+  case "$sub" in
+    preparar) cmd_testemunha_preparar "$@" ;;
+    entrar) cmd_testemunha_entrar ;;
+    estado) cmd_testemunha_estado ;;
+    pacote) cat "$HA_ETC/etcd-pacote-testemunha.txt" 2>/dev/null || falha "não há pacote guardado neste servidor (ele fica no servidor onde rodou o preparar)" ;;
+    desligar) cmd_testemunha_desligar ;;
+    *) falha "use: quadrante-ha testemunha preparar|entrar|estado|pacote|desligar" ;;
   esac
 }
 
@@ -781,6 +1244,8 @@ cmd_configurar_app() {
 # desativar: volta a ser um servidor único (só no ativo; a reserva não tem a tela no ar)
 cmd_desativar() {
   [ "$(papel)" = reserva ] && falha "Este servidor é a RESERVA. Promova-o antes ou desative a alta disponibilidade no ativo."
+  servico_parar guarda; servico_parar etcd
+  rm -rf "$HA_ETCD_DADOS"; rm -f "$TCONF" "$LEASE_ARQ" "$HA_ETC/estado/testemunha-armada"
   servico_parar litestream
   systemctl disable --now quadrante-ha-tick.timer quadrante-ha-boot.service >/dev/null 2>&1 || true
   rm -f "$HA_ETC/papel" "$HA_CHROOT/papel" "$CONF" "$HA_ESTADO_APP" "$HA_ETC/litestream.yml"
@@ -812,6 +1277,8 @@ case "$cmd" in
   voltar) cmd_voltar ;;
   tick) cmd_tick ;;
   boot) cmd_boot ;;
+  guarda) cmd_guarda ;;
+  testemunha) cmd_testemunha "$@" ;;
   configurar) cmd_configurar "$@" ;;
   autorizar) cmd_autorizar "$@" ;;
   info) cmd_info ;;

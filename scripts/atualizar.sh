@@ -15,6 +15,22 @@ NOVO="$DIR/.next-novo"
 falhou() { rm -rf "$NOVO"; echo "ERRO: $1"; echo "O sistema continua no ar com a versão anterior."; echo "== FALHOU =="; exit 1; }
 passo() { echo; echo "-- $1"; }
 
+# componentes do servidor (alta disponibilidade, auxiliares de root): instalados por um auxiliar de root, na versão
+# que acabou de ser baixada. Não derruba a atualização se falhar: o sistema em si já está pronto.
+componentes() {
+  passo "Componentes do servidor (alta disponibilidade)"
+  if [ ! -x /usr/local/sbin/quadrante-sistema ]; then
+    echo "Ainda não instalados neste servidor. Rode o instalador UMA vez (sudo); depois disso as atualizações cuidam deles:"
+    echo "  curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/quadrante/main/install.sh | sudo bash"
+    return 0
+  fi
+  if printf '%s\n' "$1" | sudo -n /usr/local/sbin/quadrante-sistema componentes; then
+    echo "ok"
+  else
+    echo "AVISO: os componentes não foram atualizados (veja /var/log/quadrante/componentes.log). O sistema segue normalmente."
+  fi
+}
+
 # o app roda com NODE_ENV=production; sem limpar, o npm ci pularia as dependências de build
 unset NODE_ENV
 
@@ -45,6 +61,7 @@ DEPOIS="$(git rev-parse HEAD)"
 echo "${RODANDO:0:7} -> ${DEPOIS:0:7}"
 if [ "$RODANDO" = "$DEPOIS" ]; then
   echo "Já estava na versão mais recente."
+  componentes "$DEPOIS"
   echo "== CONCLUIDO =="
   exit 0
 fi
@@ -66,7 +83,8 @@ passo "Preparando o banco"
 if [ "$GERAR" = 1 ] || mudou prisma/schema.prisma; then
   npx prisma generate || falhou "prisma generate falhou"
 fi
-npx prisma migrate deploy || falhou "as migrações do banco falharam"
+# com o sistema no ar (banco em WAL) o prisma migrate deploy não consegue o banco só para ele: veja o script
+node --no-warnings scripts/migrar-banco.mjs || falhou "as migrações do banco falharam"
 
 passo "Compilando a versão nova (alguns minutos; o sistema continua no ar)"
 rm -rf "$NOVO"
@@ -75,6 +93,8 @@ QUADRANTE_DIST_DIR=.next-novo npm run build || falhou "o build falhou"
 git checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null || true
 [ -s "$NOVO/BUILD_ID" ] || falhou "o build não gerou a pasta esperada"
 echo "$DEPOIS" > "$NOVO/QUADRANTE_VERSAO"
+
+componentes "$DEPOIS"
 
 echo
 echo "Versão nova pronta. Trocando e reiniciando (alguns segundos)."

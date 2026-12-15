@@ -24,6 +24,9 @@ aviso() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
 erro() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || erro "Rode como administrador: curl -fsSL …/install.sh | sudo bash"
+# começa numa pasta que todos alcançam: os comandos do usuário do app (npm, pm2) herdam a pasta atual, e a pasta de
+# quem rodou o sudo (p.ex. /home/fulano, fechada) faria o pm2 falhar com EACCES
+cd /
 command -v apt-get >/dev/null || erro "Este instalador é para Debian/Ubuntu (usa apt-get)."
 
 # roda um comando como o usuário do sistema, com a casa dele (npm e pm2 guardam dados lá)
@@ -59,8 +62,10 @@ verde "✓ usuário '$USUARIO' e /var/log/quadrante"
 
 etapa "4/9 · Código em $DIR"
 ATUALIZANDO=""
+RODANDO="" # a versão compilada que está no ar (gravada no build)
 if [ -d "$DIR/.git" ]; then
   ATUALIZANDO=1
+  RODANDO=$(cat "$DIR/.next/QUADRANTE_VERSAO" 2>/dev/null || true)
   BANCO="$DIR/prisma/quadrante.db"
   if [ -s "$BANCO" ]; then
     COPIA="$BANCO.bak-antes-deploy-$(date +%Y%m%d-%H%M)"
@@ -73,6 +78,8 @@ if [ -d "$DIR/.git" ]; then
     fi
     echo "Cópia de segurança do banco: $COPIA"
   fi
+  # o Next reescreve o tsconfig ao compilar em outra pasta: volta ao do git para o pull não travar (como no atualizar.sh)
+  como_app git -C "$DIR" checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null || true
   como_app git -C "$DIR" fetch -q origin "$BRANCH"
   como_app git -C "$DIR" checkout -q "$BRANCH"
   como_app git -C "$DIR" pull -q --ff-only origin "$BRANCH"
@@ -104,22 +111,57 @@ else
 fi
 
 etapa "6/9 · Dependências, banco e build (alguns minutos; detalhes em $LOG)"
-if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && npm run build && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
-  tail -n 40 "$LOG"
-  erro "Falha ao preparar o sistema. O registro completo está em $LOG"
+VERSAO=$(como_app git -C "$DIR" rev-parse HEAD)
+NAO_REINICIAR=""
+# migrações com o sistema no ar: o prisma migrate deploy exige o banco só para ele, o que o modo WAL não deixa
+# enquanto o app e a réplica estão ligados; o script aplica com uma conexão comum (veja scripts/migrar-banco.mjs)
+MIGRAR='node --no-warnings scripts/migrar-banco.mjs'
+if [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ] && [ -d "$DIR/node_modules" ] && [ "$RODANDO" = "$VERSAO" ]; then
+  # esta versão já está compilada e no ar (p.ex. pelo botão "Atualizar o sistema"): não mexe em nada do app
+  como_app bash -c "cd '$DIR' && $MIGRAR" >> "$LOG" 2>&1 || erro "As migrações do banco falharam. O registro está em $LOG"
+  NAO_REINICIAR=1
+  verde "✓ versão ${VERSAO:0:7} já compilada e no ar: nada a refazer (o sistema seguiu funcionando)"
+elif [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ]; then
+  # sistema no ar: compila ao lado (.next-novo) e só troca no fim, como o botão "Atualizar o sistema".
+  # Se algo falhar, o sistema segue no ar com a versão anterior.
+  mudou() { [ -z "$RODANDO" ] || ! como_app git -C "$DIR" diff --quiet "$RODANDO" "$VERSAO" -- "$@" 2>/dev/null; }
+  PASSOS="true"
+  if [ ! -d "$DIR/node_modules" ] || mudou package-lock.json; then PASSOS="npm ci --no-audit --no-fund && npx prisma generate"
+  elif mudou prisma/schema.prisma; then PASSOS="npx prisma generate"; fi
+  if ! como_app bash -c "cd '$DIR' && $PASSOS && $MIGRAR && rm -rf .next-novo && { QUADRANTE_DIST_DIR=.next-novo npm run build || QUADRANTE_DIST_DIR=.next-novo npm run build; }" >> "$LOG" 2>&1 \
+      || ! { como_app git -C "$DIR" checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null; [ -s "$DIR/.next-novo/BUILD_ID" ]; }; then
+    rm -rf "$DIR/.next-novo"
+    tail -n 40 "$LOG"
+    erro "Falha ao preparar a versão nova. O sistema continua no ar com a versão anterior. O registro completo está em $LOG"
+  fi
+  echo "$VERSAO" > "$DIR/.next-novo/QUADRANTE_VERSAO"; chown "$USUARIO:$USUARIO" "$DIR/.next-novo/QUADRANTE_VERSAO"
+  rm -rf "$DIR/.next-antigo"
+  mv "$DIR/.next" "$DIR/.next-antigo" && mv "$DIR/.next-novo" "$DIR/.next"
+  verde "✓ versão ${VERSAO:0:7} compilada ao lado e trocada (a anterior ficou em .next-antigo)"
+else
+  # instalação nova
+  if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && $MIGRAR && { npm run build || npm run build; } && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
+    tail -n 40 "$LOG"
+    erro "Falha ao preparar o sistema. O registro completo está em $LOG"
+  fi
+  verde "✓ dependências, banco e build prontos"
 fi
-verde "✓ dependências, banco e build prontos"
+# (o build é tentado duas vezes: o Next às vezes para na primeira com um aviso e segue na segunda)
+# liga (ou recarrega) o sistema no pm2; se nada mudou e ele já está no ar, deixa como está
+iniciar_app() {
+  if [ -n "$NAO_REINICIAR" ] && como_app pm2 describe quadrante >/dev/null 2>&1; then return 0; fi
+  como_app pm2 startOrReload "$DIR/ecosystem.config.cjs" --update-env >> "$LOG" 2>&1
+  como_app pm2 save >> "$LOG" 2>&1
+}
 
 etapa "7/9 · Iniciando o sistema (pm2, porta $PORTA)"
 if [ "$PAPEL_HA" = reserva ]; then
   verde "✓ servidor RESERVA da alta disponibilidade: o sistema fica parado aqui (quadrante-ha estado)"
 elif [ -n "$PAPEL_HA" ]; then
-  como_app pm2 startOrReload "$DIR/ecosystem.config.cjs" --update-env >> "$LOG" 2>&1
-  como_app pm2 save >> "$LOG" 2>&1
+  iniciar_app
   verde "✓ sistema no ar (alta disponibilidade: quem o liga no boot é o quadrante-ha)"
 else
-como_app pm2 startOrReload "$DIR/ecosystem.config.cjs" --update-env >> "$LOG" 2>&1
-como_app pm2 save >> "$LOG" 2>&1
+iniciar_app
 if env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$USUARIO" --hp "/home/$USUARIO" >> "$LOG" 2>&1; then
   verde "✓ o sistema volta sozinho após reiniciar a máquina"
 else
@@ -154,43 +196,16 @@ if ! command -v cloudflared >/dev/null; then
     aviso "Não foi possível instalar o cloudflared agora (detalhes em $LOG). Rode este instalador de novo antes de ligar o túnel."
   fi
 fi
-install -m 755 -o root -g root "$DIR/scripts/quadrante-tunel" /usr/local/sbin/quadrante-tunel
-install -m 644 -o root -g root "$DIR/scripts/quadrante-cloudflared.service" /etc/systemd/system/quadrante-cloudflared.service
-# a regra do sudo é validada antes de valer (arquivo com ponto no nome é ignorado pelo sudo até ser renomeado)
-install -m 440 -o root -g root "$DIR/scripts/quadrante-sudoers" /etc/sudoers.d/quadrante.novo
-if visudo -cf /etc/sudoers.d/quadrante.novo >/dev/null; then
-  mv /etc/sudoers.d/quadrante.novo /etc/sudoers.d/quadrante
+# Componentes de root (auxiliar do túnel, regra do sudo, alta disponibilidade: quadrante-ha, Litestream, etcd e os
+# serviços). Depois desta instalação, cada "Atualizar o sistema" pela tela os mantém em dia sozinho
+# (scripts/quadrante-sistema), a partir do repositório abaixo.
+install -d -m 700 /etc/quadrante
+printf '%s\n' "$REPO" > /etc/quadrante/repositorio && chmod 600 /etc/quadrante/repositorio
+if QUADRANTE_LOG="$LOG" bash "$DIR/scripts/instalar-componentes.sh" "$DIR" | sed 's/^/  /'; then
+  verde "✓ componentes do servidor prontos: auxiliar do túnel, regra do sudo e alta disponibilidade (nada liga sozinho)"
 else
-  rm -f /etc/sudoers.d/quadrante.novo
-  erro "A regra do sudo do túnel é inválida; nada foi alterado em /etc/sudoers.d."
+  aviso "Alguns componentes do servidor não foram instalados (detalhes em $LOG). O sistema funciona; rode o instalador de novo depois."
 fi
-verde "✓ auxiliar do túnel e regra do sudo prontos (túnel desligado)"
-
-# Alta disponibilidade: deixa as peças instaladas (nada liga sozinho). Para usar: quadrante-ha configurar
-# (passo a passo em docs/alta-disponibilidade.md).
-LITESTREAM_VERSAO=0.3.13
-ARQ_DEB=$(dpkg --print-architecture 2>/dev/null || echo amd64)
-case "$ARQ_DEB" in
-  amd64) LITESTREAM_SHA=9b05043523c1fb1c4f9800623adf0015683da7fdd55e19b9fe5d28f63fae96b4 ;;
-  arm64) LITESTREAM_SHA=073aceebd2bbd58213aad2e05fdf4667ff4ca1140d0be6df308859798c74e8e8 ;;
-  *) LITESTREAM_SHA="" ;;
-esac
-if [ "$(litestream version 2>/dev/null)" != "v$LITESTREAM_VERSAO" ] && [ -n "$LITESTREAM_SHA" ]; then
-  DEB=$(mktemp --suffix=.deb)
-  if curl -fsSL -o "$DEB" "https://github.com/benbjohnson/litestream/releases/download/v$LITESTREAM_VERSAO/litestream-v$LITESTREAM_VERSAO-linux-$ARQ_DEB.deb" >> "$LOG" 2>&1 \
-      && echo "$LITESTREAM_SHA  $DEB" | sha256sum -c --quiet - >> "$LOG" 2>&1 \
-      && dpkg -i "$DEB" >> "$LOG" 2>&1; then
-    verde "✓ Litestream $LITESTREAM_VERSAO instalado (réplica do banco da alta disponibilidade)"
-  else
-    aviso "Não foi possível instalar o Litestream agora (detalhes em $LOG). Só é preciso para a alta disponibilidade."
-  fi
-  rm -f "$DEB"
-fi
-install -m 755 -o root -g root "$DIR/scripts/ha/quadrante-ha" /usr/local/sbin/quadrante-ha
-for u in quadrante-ha-boot.service quadrante-ha-tick.service quadrante-ha-tick.timer quadrante-litestream.service; do
-  install -m 644 -o root -g root "$DIR/scripts/ha/systemd/$u" "/etc/systemd/system/$u"
-done
-systemctl daemon-reload 2>/dev/null || true
 if [ -n "$PAPEL_HA" ]; then verde "✓ alta disponibilidade: este servidor é o $PAPEL_HA (quadrante-ha estado)"; fi
 
 FUSO=$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null || true)
