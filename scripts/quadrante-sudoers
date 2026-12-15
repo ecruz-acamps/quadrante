@@ -1,2 +1,3 @@
-# O app roda como o usuário `quadrante`. Este é o único comando de root que ele pode chamar (sem senha).
-quadrante ALL=(root) NOPASSWD: /usr/local/sbin/quadrante-tunel ligar, /usr/local/sbin/quadrante-tunel desligar, /usr/local/sbin/quadrante-tunel status
+# O app roda como o usuário `quadrante`. Estes são os únicos comandos de root que ele pode chamar (sem senha):
+# o auxiliar do túnel e, para a tela da alta disponibilidade, três subcomandos do quadrante-ha (dados pelo stdin).
+quadrante ALL=(root) NOPASSWD: /usr/local/sbin/quadrante-tunel ligar, /usr/local/sbin/quadrante-tunel desligar, /usr/local/sbin/quadrante-tunel status, /usr/local/sbin/quadrante-ha info, /usr/local/sbin/quadrante-ha configurar-app, /usr/local/sbin/quadrante-ha desativar

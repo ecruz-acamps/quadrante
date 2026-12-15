@@ -16,6 +16,9 @@ import { webhookMascarado } from "@/lib/alertaDiscord";
 import { CANAIS, canal, destinoDoCanal } from "@/lib/canaisDiscord";
 import { urlsSugeridas } from "@/lib/entraConfig";
 import { entraConfigurado } from "@/lib/microsoftAuth";
+import { resumoHaAtual } from "@/lib/haEstado";
+import { lerInfoHa } from "@/lib/auxiliarHa";
+import AltaDisponibilidade from "./AltaDisponibilidade";
 
 export default async function ConfiguracoesPage({
   searchParams,
@@ -28,6 +31,7 @@ export default async function ConfiguracoesPage({
   const tunel = await lerStatusTunel();
   const [atualizacao, disponivel] = await Promise.all([lerStatusAtualizacao(), verificarDisponivel()]);
   const missao = await getMissaoAtiva();
+  const [ha, infoHa] = await Promise.all([resumoHaAtual(), lerInfoHa()]);
   const ocultas = await db.pessoa.findMany({
     where: { ocultarNaExportacao: true },
     select: { id: true, nome: true },
@@ -52,6 +56,9 @@ export default async function ConfiguracoesPage({
         </a>
         <a href="#acesso" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Acesso
+        </a>
+        <a href="#alta-disponibilidade" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
+          Alta disponibilidade
         </a>
         <a href="#microsoft" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Microsoft
@@ -139,6 +146,11 @@ export default async function ConfiguracoesPage({
       <section id="acesso" className="scroll-mt-4 mt-10">
         <h2 className="font-medium text-[var(--ink)] mb-3">Acesso pela internet (Cloudflare)</h2>
         <TunelCloudflare disponivel={tunel.disponivel} ativo={tunel.ativo} hostname={process.env.TUNEL_HOSTNAME ?? null} />
+      </section>
+
+      <section id="alta-disponibilidade" className="scroll-mt-4 mt-10">
+        <h2 className="font-medium text-[var(--ink)] mb-3">Alta disponibilidade</h2>
+        <AltaDisponibilidade info={infoHa} resumo={infoHa?.papel ? ha : null} hostname={process.env.TUNEL_HOSTNAME ?? null} />
       </section>
 
       <section id="atualizacao" className="scroll-mt-4 mt-10">

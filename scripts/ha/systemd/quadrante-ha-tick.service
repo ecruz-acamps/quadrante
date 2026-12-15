@@ -1,0 +1,8 @@
+[Unit]
+Description=Quadrante · alta disponibilidade: vigia, réplica e avisos
+After=network-online.target quadrante-ha-boot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quadrante-ha tick
+TimeoutStartSec=120

@@ -1,0 +1,10 @@
+[Unit]
+Description=Quadrante · alta disponibilidade: a cada 30 s
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

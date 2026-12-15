@@ -1,7 +1,7 @@
-# Alta disponibilidade ativo-passivo (etapa 1: troca manual assistida)
+# Alta disponibilidade ativo-passivo (etapa 1: troca assistida, depois automática sem testemunha)
 
-Data: 2026-11-26 · Situação: **melhoria planejada, para executar depois** (registrada no Roteiro do README; nada
-implementado). Antes de começar, responder as "Decisões em aberto" no fim deste documento.
+Data: 2026-11-26 · Situação: **etapa 1 implementada em 2026-12-14** (`scripts/ha/`, guia em
+`docs/alta-disponibilidade.md`); falta instalar nos dois servidores. Ver "Como ficou na implementação" no fim.
 
 ## Por que
 
@@ -208,9 +208,60 @@ distingue "o outro caiu" de "a ligação entre nós caiu". Os três rodam o **et
 maioria. Quem perde a maioria se rebaixa sozinho; a reserva com maioria se promove sozinha. O resto desta etapa (réplica,
 papel, comandos, regra de boot) é reaproveitado.
 
-## Decisões em aberto
+## Decisões (respondidas em 2026-12-14)
 
-1. **IPs fixos** pela VPN, para os dois servidores se acharem. Qual o IP de cada um?
-2. A **VPN reconecta sozinha** depois de reinício, sem MFA?
-3. **Tempo para o aviso** (proposta: 3 min) e para repetir (15 min).
-4. **Quem recebe os avisos:** os mesmos aparelhos do Pushbird/web push de hoje?
+1. **IPs fixos** pela VPN: informados na instalação (`quadrante-ha configurar --outro-ip`).
+2. A **VPN reconecta sozinha** depois de reinício, sem MFA: **sim** (dono).
+3. **Tempo para o aviso:** 3 min, repetindo a cada 15 min.
+4. **Quem recebe os avisos:** **só o dono**, num canal privado do Discord dele (o app do Discord notifica o celular).
+
+## Como ficou na implementação (diferenças do desenho acima)
+
+- **Um comando só:** `quadrante-ha` (`scripts/ha/quadrante-ha`, instalado em `/usr/local/sbin`) com `estado`,
+  `promover`, `rebaixar`, `voltar`, `configurar`, `autorizar`, `tick` (timer de 30 s) e `boot`.
+- **Um canal só entre os servidores:** o SFTP do usuário `qdreplica`, preso em `/var/lib/quadrante/replica`. Por ele
+  passam a réplica do Litestream, o papel de cada um (arquivo `papel` na raiz, só leitura), o batimento a cada 30 s,
+  as cópias do `.env` e do token do túnel e o pedido de rebaixar do `voltar`. Nenhum serviço novo fica exposto.
+- **Configuração pela tela** (Configurações › Alta disponibilidade): a tela chama `quadrante-ha info`,
+  `configurar-app` (dados pelo stdin) e `desativar` por `sudo`, numa regra fixa como a do túnel
+  (`scripts/quadrante-sudoers`). Valida em TypeScript (`src/lib/haConfig.ts`) e de novo no bash. A reserva para 20 s
+  depois de salvar, para a tela receber a resposta.
+- **Papel** em `/etc/quadrante-ha/papel` (legível pelo cron do usuário do app), não em `/etc/quadrante`.
+- **Configurações gravadas no `.env`** (Microsoft, Discord, senha do backup…): em vez de passarem para o banco, o
+  ativo **copia o `.env` inteiro** para a reserva sempre que ele muda, e o `promover` o instala. Cobre todos os
+  segredos de uma vez, sem mudar o sistema.
+- **Aviso:** webhook do Discord próprio da alta disponibilidade (`--aviso-webhook`), em vez de Pushbird/web push,
+  que o Quadrante não tem.
+- **Boot:** o servidor que era ativo espera até 5 min pela VPN antes de desistir e ficar como reserva.
+- **Restauração de backup no ativo:** o tick percebe que o arquivo do banco foi trocado e reinicia o Litestream.
+- **Modo WAL:** pedido pelo app ao conectar (`src/lib/db.ts`); as cópias do banco antes de atualizar passaram a usar
+  `VACUUM INTO` (`scripts/copia-banco.ts`), porque um `cp` perderia o que está no `-wal`.
+- **Testado** com dois servidores simulados na mesma máquina (SSH, Litestream e SQLite reais): réplica em ≤ 2 s,
+  recusa do `promover` com o ativo no ar, aviso de queda, promoção com a última gravação, volta do antigo ativo como
+  reserva, `voltar`, troca do arquivo do banco e boot sem alcançar o outro. Falta o teste nos servidores reais
+  (roteiro acima), fora de época de acampamento.
+
+## Troca automática sem testemunha (pedido de 2026-12-15)
+
+O dono pediu que, quando o servidor 1 perder o contato com o servidor 2, um assuma e o outro volte sozinho, sem um
+terceiro equipamento. Sem testemunha, o **endereço público** (a Cloudflare) faz o papel do terceiro voto: um ativo
+saudável responde por ele, e um ativo isolado não alcança nem a reserva nem a si mesmo pela internet.
+
+- **Autocerca do ativo:** sem a reserva (envio do batimento falhando) **e** sem o próprio `/api/saude` pelo endereço
+  público por **60 s**, ele se rebaixa (para o túnel e o sistema) e avisa.
+- **Reserva assume** depois de **180 s** sem o ativo pela VPN **e** pelo endereço público, se ela mesma tem internet
+  (testa três endereços conhecidos) e se o último batimento recebido tinha **≤ 120 s** quando o ativo sumiu (réplica
+  fresca). Promove com `promover --automatico` e manda um aviso só.
+- **Ativo com o servidor de pé e o sistema caído:** o canal SFTP ainda responde e o papel dele é `ativo`; a reserva
+  grava `pedido-rebaixar` na pasta dele, espera até 90 s ele virar `reserva` e então assume.
+- **Dois ativos** (ex.: um voltou com a VPN caída e depois ela voltou): cada ativo grava `promovido-em` ao assumir;
+  quem tem o mais antigo se rebaixa.
+- **Não troca (só avisa):** só a VPN caída (o público responde), reserva sem internet, réplica parada.
+- Desligável (`TROCA_AUTOMATICA=0`, pela tela ou `--troca-automatica 0`); exige o endereço público.
+- **Risco aceito:** a Cloudflare fora do ar ao mesmo tempo que a VPN faria o ativo se rebaixar sem necessidade; a
+  reserva assume em seguida (ela também não alcança o público, mas tem internet), então o efeito é uma troca, não uma
+  queda longa. O etcd com testemunha continua como melhoria possível.
+- **Testado** com os dois servidores simulados e uma Cloudflare falsa: só VPN cortada (não troca), reserva sem
+  internet (não troca), ativo isolado (rebaixa em 1 min, reserva assume com os dados, antigo volta como reserva e
+  recebe a réplica), sistema do ativo quebrado com o servidor de pé (pedido de rebaixar e troca), dois ativos (fica o
+  mais novo), réplica parada (não troca e avisa).
