@@ -71,6 +71,7 @@ SINAL_ANTES_SEG=120     # troca automática só se a réplica estava em dia quan
 AVISO_REPETE_SEG=900    # e repete a cada 15 min
 REPLICA_ATRASO_SEG=300  # réplica parada há 5 min com o ativo no ar: avisa
 CONFIRMA_IDADE_SEG=60   # promover com réplica mais velha que isto pede confirmação
+ATUALIZAR_RESERVA_REPETE_SEG=3600 # a reserva que não conseguiu se atualizar tenta de novo depois disto
 ALTERNAR_SINAL_SEG=90   # troca planejada: o sinal do outro precisa ser mais novo que isto (vem a cada 30 s)
 ALTERNAR_VALIDO_SEG=300 # um pedido de troca planejada mais velho que isto é ignorado
 ALTERNAR_RETOMAR_SEG=900 # o antigo ativo só retoma se pediu a troca há menos que isto
@@ -608,6 +609,21 @@ atender_pedido_retomar() {
   return 0
 }
 
+# ---------- atualizar a reserva (unidade própria, iniciada pelo tick da reserva) ----------
+cmd_atualizar_reserva() {
+  carregar_conf
+  local alvo="${1:-}"
+  [[ "$alvo" =~ ^[0-9a-f]{7,40}$ ]] || falha "commit inválido: $alvo"
+  [ "$(papel)" = reserva ] || falha "só a reserva se atualiza assim (este é o $(papel))."
+  if como_app bash "$HA_APP/scripts/ha/atualizar-reserva.sh" "$alvo" >> "$HA_LOG" 2>&1; then
+    registrar "reserva atualizada para ${alvo:0:7}"
+    printf '%s\n' "$alvo" | quadrante-sistema componentes >> "$HA_LOG" 2>&1 || registrar "componentes não atualizados (veja /var/log/quadrante/componentes.log)"
+  else
+    avisar "⚠ Não consegui atualizar $ESTE_NOME (reserva) para a versão ${alvo:0:7} do ativo (nova tentativa em 1 h; a versão anterior segue pronta). Detalhes em $HA_LOG"
+    return 1
+  fi
+}
+
 # ---------- tick (a cada 30 s) ----------
 enviar_se_mudou() { # arquivo local, destino remoto, nome do controle
   local arq="$1" dest="$2" ctl="$HA_ETC/estado/enviado-$3"
@@ -746,20 +762,19 @@ tick_reserva() {
     fi
   fi
 
-  # mesma versão do sistema que o ativo (sem migrar: o banco daqui é a réplica)
+  # mesma versão do sistema que o ativo (sem migrar: o banco daqui é a réplica). Roda numa unidade própria do systemd
+  # (systemd-run): o tick é um serviço "oneshot", e o systemd mata o que ele deixa rodando quando termina.
   local alvo; alvo=$(awk '$2=="ativo"{print $3}' "$ENTRADA/batimento" 2>/dev/null)
-  if [ -n "$alvo" ] && [ "$alvo" != "?" ] && [ "$alvo" != "$(versao_local)" ]; then
+  if [ -n "$alvo" ] && [ "$alvo" != "?" ] && [ "$alvo" != "$(versao_local)" ] && [ -z "$HA_SIMULAR" ] \
+      && ! systemctl is-active --quiet quadrante-ha-atualizar-reserva 2>/dev/null; then
     local tentou="$HA_ETC/estado/atualizando-$alvo"
     local i; i=$(idade "$tentou")
-    if [ -z "$i" ] || [ "$i" -ge 3600 ]; then
+    if [ -z "$i" ] || [ "$i" -ge "$ATUALIZAR_RESERVA_REPETE_SEG" ]; then
       touch "$tentou"
       registrar "atualizando a reserva para ${alvo:0:7} (versão do ativo)"
-      if [ -z "$HA_SIMULAR" ]; then
-        ( como_app bash "$HA_APP/scripts/ha/atualizar-reserva.sh" "$alvo" >> "$HA_LOG" 2>&1 \
-          && registrar "reserva atualizada para ${alvo:0:7}" \
-          && { printf '%s\n' "$alvo" | quadrante-sistema componentes >> "$HA_LOG" 2>&1 || registrar "componentes não atualizados (veja /var/log/quadrante/componentes.log)"; } \
-          || avisar "⚠ Não consegui atualizar $ESTE_NOME (reserva) para a versão ${alvo:0:7} do ativo. Detalhes em $HA_LOG" ) 9>&- &
-      fi
+      systemd-run --quiet --collect --unit=quadrante-ha-atualizar-reserva \
+        "$(readlink -f "$0")" atualizar-reserva "$alvo" >/dev/null 2>&1 \
+        || registrar "não consegui iniciar a atualização da reserva (systemd-run)"
     fi
   fi
   vigiar_testemunha
@@ -1386,6 +1401,7 @@ case "$cmd" in
   rebaixar) cmd_rebaixar ;;
   voltar) cmd_voltar ;;
   alternar) cmd_alternar ;;
+  atualizar-reserva) cmd_atualizar_reserva "$@" ;;
   tick) cmd_tick ;;
   boot) cmd_boot ;;
   guarda) cmd_guarda ;;
