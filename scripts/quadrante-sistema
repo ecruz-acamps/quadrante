@@ -26,7 +26,7 @@ falha() { echo "quadrante-sistema: $*" >&2; exit 1; }
 IFS= read -r COMMIT || true
 [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || falha "commit inválido"
 
-mkdir -p "$(dirname "$LOG")"
+mkdir -p "$(dirname "$LOG")"; touch "$LOG"
 exec 8>/run/quadrante-sistema.trava
 flock -w 600 8 || falha "outra instalação de componentes está em andamento"
 

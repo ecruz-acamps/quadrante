@@ -95,8 +95,11 @@ install -d -m 750 -o root -g "$USUARIO" "$ETC"
 install -m 644 "$TMP/p/ca.crt" "$ETC/ca.crt"
 install -m 644 "$TMP/p/membro.crt" "$ETC/membro.crt"
 install -m 640 -o root -g "$USUARIO" "$TMP/p/membro.key" "$ETC/membro.key"
+# pacote novo (outro preparar): começa do zero. O mesmo pacote de novo (p.ex. para atualizar o etcd): mantém os dados,
+# senão este voto "esqueceria" em quem já votou.
+if ! cmp -s "$TMP/p/etcd.yml" "$ETC/etcd.yml"; then rm -rf "$DADOS"; fi
 install -m 644 "$TMP/p/etcd.yml" "$ETC/etcd.yml"
-rm -rf "$DADOS"; install -d -m 700 -o "$USUARIO" -g "$USUARIO" "$DADOS" # começa do zero a cada preparar
+install -d -m 700 -o "$USUARIO" -g "$USUARIO" "$DADOS"
 cat > "$UNIDADE" <<'UNIT'
 [Unit]
 Description=Quadrante · etcd: a testemunha (terceiro voto) da alta disponibilidade
