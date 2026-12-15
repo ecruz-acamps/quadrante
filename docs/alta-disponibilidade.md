@@ -26,12 +26,14 @@ Tudo é feito em **Configurações › Alta disponibilidade**, em cada um dos do
 
 ### 1. Atualizar os dois servidores
 
-Em cada um, primeiro atualize pelo botão **"Atualizar o sistema"** (Configurações), como sempre. Depois rode o
-instalador de novo, de preferência fora do horário de uso. Como a versão já estará compilada, ele não recompila nem
-reinicia o sistema: só instala o Litestream, o etcd e as peças da alta disponibilidade, sem ligar nada. Se a versão
-ainda não estiver compilada, ele compila ao lado e só troca no fim, como o botão.
+Em cada um, rode o instalador de novo (comando abaixo), de preferência fora do horário de uso. **Desta vez use o
+instalador, não o botão**: o botão roda o script de atualização que já está no servidor, e o antigo não consegue aplicar
+migrações do banco com o sistema no ar (o banco em modo WAL fica sempre aberto pelo app). O instalador compila a versão
+nova ao lado, com o sistema funcionando, e só troca no fim (alguns segundos de reinício); também instala o Litestream,
+o etcd e as peças da alta disponibilidade, sem ligar nada. Se falhar, o sistema segue no ar com a versão anterior.
 É a **última vez** que o instalador é necessário: daí em diante o botão "Atualizar o sistema" mantém essas peças em dia
-sozinho.
+sozinho (e já aplica as migrações com o sistema no ar). Se a versão já estiver compilada e no ar, o instalador não
+recompila nem reinicia nada.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/quadrante/main/install.sh | sudo bash
