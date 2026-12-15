@@ -89,6 +89,8 @@ node --no-warnings scripts/migrar-banco.mjs || falhou "as migrações do banco f
 
 passo "Compilando a versão nova (alguns minutos; o sistema continua no ar)"
 rm -rf "$NOVO"
+# temporários de uma promoção da alta disponibilidade (são do root): o build lê a pasta do projeto e pararia neles
+rm -f prisma/*.promover-novo*
 # duas tentativas: o Next às vezes para na primeira e segue na segunda
 { QUADRANTE_DIST_DIR=.next-novo npm run build || QUADRANTE_DIST_DIR=.next-novo npm run build; } || falhou "o build falhou"
 # o Next pode reescrever o tsconfig ao compilar em outra pasta; volta ao do git para não travar o próximo pull

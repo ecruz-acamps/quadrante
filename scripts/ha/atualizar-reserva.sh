@@ -23,6 +23,8 @@ git merge -q --ff-only "$ALVO"
 if ! git diff --quiet "$ANTES" "$ALVO" -- package-lock.json; then npm ci --no-audit --no-fund; fi
 npx prisma generate
 rm -rf .next-novo
+# temporários de uma promoção da alta disponibilidade (são do root): o build lê a pasta do projeto e pararia neles
+rm -f prisma/*.promover-novo*
 # duas tentativas: o Next às vezes para na primeira com um aviso e segue na segunda
 QUADRANTE_DIST_DIR=.next-novo npm run build || QUADRANTE_DIST_DIR=.next-novo npm run build
 git checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null || true

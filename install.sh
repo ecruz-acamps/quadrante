@@ -111,6 +111,8 @@ else
 fi
 
 etapa "6/9 · Dependências, banco e build (alguns minutos; detalhes em $LOG)"
+# temporários de uma promoção da alta disponibilidade (são do root): o build lê a pasta do projeto e pararia neles
+rm -f "$DIR"/prisma/*.promover-novo*
 VERSAO=$(como_app git -C "$DIR" rev-parse HEAD)
 NAO_REINICIAR=""
 # migrações com o sistema no ar: o prisma migrate deploy exige o banco só para ele, o que o modo WAL não deixa
