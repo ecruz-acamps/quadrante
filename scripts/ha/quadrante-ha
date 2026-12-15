@@ -244,7 +244,7 @@ else
       guarda) systemctl disable --now quadrante-ha-guarda >/dev/null 2>&1; true ;;
     esac
   }
-  migrar_banco() { como_app bash -c "cd '$HA_APP' && npx prisma migrate deploy" >> "$HA_LOG" 2>&1; }
+  migrar_banco() { como_app bash -c "cd '$HA_APP' && node --no-warnings scripts/migrar-banco.mjs" >> "$HA_LOG" 2>&1; }
 fi
 
 iniciar_ativo() {

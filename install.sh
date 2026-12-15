@@ -113,8 +113,9 @@ fi
 etapa "6/9 · Dependências, banco e build (alguns minutos; detalhes em $LOG)"
 VERSAO=$(como_app git -C "$DIR" rev-parse HEAD)
 NAO_REINICIAR=""
-# migrações com o sistema no ar: o banco pode estar ocupado por um instante ("database is locked"); tenta de novo
-MIGRAR='( for _ in 1 2 3 4 5 6; do npx prisma migrate deploy && exit 0; echo "banco ocupado, nova tentativa em 5 s"; sleep 5; done; exit 1 )'
+# migrações com o sistema no ar: o prisma migrate deploy exige o banco só para ele, o que o modo WAL não deixa
+# enquanto o app e a réplica estão ligados; o script aplica com uma conexão comum (veja scripts/migrar-banco.mjs)
+MIGRAR='node --no-warnings scripts/migrar-banco.mjs'
 if [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ] && [ -d "$DIR/node_modules" ] && [ "$RODANDO" = "$VERSAO" ]; then
   # esta versão já está compilada e no ar (p.ex. pelo botão "Atualizar o sistema"): não mexe em nada do app
   como_app bash -c "cd '$DIR' && $MIGRAR" >> "$LOG" 2>&1 || erro "As migrações do banco falharam. O registro está em $LOG"
@@ -139,7 +140,7 @@ elif [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ]; then
   verde "✓ versão ${VERSAO:0:7} compilada ao lado e trocada (a anterior ficou em .next-antigo)"
 else
   # instalação nova
-  if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && { npm run build || npm run build; } && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
+  if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && $MIGRAR && { npm run build || npm run build; } && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
     tail -n 40 "$LOG"
     erro "Falha ao preparar o sistema. O registro completo está em $LOG"
   fi
