@@ -504,9 +504,10 @@ cmd_boot() {
 
 # ---------- configurar (uma vez em cada servidor) ----------
 cmd_configurar() {
-  local papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta=22
+  local papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta=22 pelo_app=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --pelo-app) pelo_app=1; shift ;;
       --papel) papel_ini="$2"; shift 2 ;;
       --outro-ip) outro_ip="$2"; shift 2 ;;
       --este-nome) este="$2"; shift 2 ;;
@@ -518,11 +519,12 @@ cmd_configurar() {
     esac
   done
   [ "$papel_ini" = ativo ] || [ "$papel_ini" = reserva ] || falha "--papel ativo|reserva"
-  [[ "$outro_ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || falha "--outro-ip: o IP do outro servidor na VPN (ex.: 10.0.0.2)"
-  [ -n "$este" ] && [ -n "$outro" ] || falha "--este-nome e --outro-nome (ex.: \"Servidor 1\" e \"Servidor 2\")"
-  [ -z "$webhook" ] || [[ "$webhook" =~ ^https://(discord\.com|discordapp\.com)/api/webhooks/ ]] || falha "--aviso-webhook: um webhook do Discord"
-  [[ "$porta" =~ ^[0-9]+$ ]] || falha "--ssh-porta"
-  [[ "$endereco" =~ ^[A-Za-z0-9.-]*$ ]] || falha "--endereco: só o nome (ex.: quadrante.exemplo.com.br)"
+  ip_valido "$outro_ip" || falha "IP do outro servidor inválido: o IP dele na VPN (ex.: 10.0.0.2)"
+  nome_valido "$este" && nome_valido "$outro" || falha "Nomes dos servidores: de 1 a 40 caracteres, sem aspas, \\, \$ ou \` (ex.: \"Servidor 1\" e \"Servidor 2\")"
+  [ "$este" != "$outro" ] || falha "Os dois servidores precisam de nomes diferentes."
+  [ -z "$webhook" ] || webhook_valido "$webhook" || falha "Webhook inválido: copie a URL do webhook do Discord (https://discord.com/api/webhooks/…)"
+  [[ "$porta" =~ ^[0-9]{1,5}$ ]] && [ "$porta" -ge 1 ] && [ "$porta" -le 65535 ] || falha "Porta SSH inválida."
+  [[ "$endereco" =~ ^[A-Za-z0-9.-]{0,253}$ ]] || falha "Endereço público: só o nome (ex.: quadrante.exemplo.com.br)"
 
   install -d -m 755 "$HA_ETC" "$HA_ETC/estado"
   umask 077
@@ -572,12 +574,22 @@ SSHD
   # no modo alta disponibilidade, quem liga o sistema e o túnel no boot é o quadrante-ha (nunca às cegas)
   systemctl disable "pm2-$HA_USUARIO_APP" >/dev/null 2>&1 || true
   systemctl disable quadrante-cloudflared >/dev/null 2>&1 || true
-  systemctl daemon-reload
+  systemctl daemon-reload 2>/dev/null
   systemctl enable quadrante-ha-boot.service quadrante-ha-tick.timer >/dev/null 2>&1 || true
 
   # shellcheck disable=SC1090
   . "$CONF"
   gravar_papel "$papel_ini"
+  if [ -n "$pelo_app" ]; then
+    # pedido pela tela: o sistema aqui ainda precisa responder à tela. Na reserva, quem para tudo é o primeiro tick,
+    # 20 s depois (systemd-run); no ativo, o tick só confere que está tudo ligado.
+    [ "$papel_ini" = ativo ] && gerar_litestream_yml
+    # sem systemd-run: um processo solto (sem herdar a saída, senão a tela esperaria os 20 s)
+    systemd-run --quiet --on-active=20s --unit="quadrante-ha-inicio-$(date +%s)" systemctl start quadrante-ha-tick.timer >/dev/null 2>&1 ||
+      { setsid bash -c 'sleep 20; systemctl start quadrante-ha-tick.timer' </dev/null >/dev/null 2>&1 9>&- & }
+    registrar "configurado pela tela como $papel_ini"
+    return 0
+  fi
   if [ "$papel_ini" = reserva ]; then parar_tudo; else gerar_litestream_yml; fi
   systemctl start quadrante-ha-tick.timer 2>/dev/null || true
 
@@ -592,13 +604,88 @@ SSHD
 
 cmd_autorizar() {
   local chave="${1:-}"
-  [[ "$chave" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [^\ ]+)?$ ]] || falha "chave inválida: cole a linha 'ssh-ed25519 …' que o configurar do outro servidor mostrou"
+  chave_valida "$chave" || falha "chave inválida: cole a linha 'ssh-ed25519 …' que o configurar do outro servidor mostrou"
   install -d -m 755 /etc/ssh/quadrante-ha
   local arq=/etc/ssh/quadrante-ha/authorized_keys
   touch "$arq"
   grep -qxF "restrict $chave" "$arq" || echo "restrict $chave" >> "$arq"
   chmod 644 "$arq"
   echo "✓ chave autorizada. Teste daqui a pouco com: sudo quadrante-ha estado"
+}
+
+# ---------- validações (as mesmas da tela: src/lib/haConfig.ts) ----------
+ip_valido() {
+  [[ "$1" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+  local o; for o in "${BASH_REMATCH[@]:1}"; do [ "$o" -le 255 ] || return 1; done
+}
+# vai entre aspas no ha.conf, que é lido pelo bash: nada de aspas, \, $, ` nem quebra de linha
+nome_valido() { [[ "$1" =~ ^[^\"\\\$\`\'[:cntrl:]]{1,40}$ ]]; }
+webhook_valido() { [[ "$1" =~ ^https://(discord\.com|discordapp\.com)/api/webhooks/[0-9]{5,30}/[A-Za-z0-9_-]{20,200}$ ]]; }
+chave_valida() { [[ "$1" =~ ^ssh-ed25519\ [A-Za-z0-9+/]{60,80}=*(\ [A-Za-z0-9@._-]{1,80})?$ ]]; }
+
+chave_publica() {
+  install -d -m 755 "$HA_ETC"
+  if [ ! -s "$CHAVE" ]; then ssh-keygen -q -t ed25519 -N '' -C "quadrante-ha@$(hostname -s)" -f "$CHAVE"; fi
+  chgrp "$HA_USUARIO_APP" "$CHAVE" 2>/dev/null && chmod 640 "$CHAVE"
+  cat "$CHAVE.pub"
+}
+
+# ---------- usados pela tela (Configurações › Alta disponibilidade), por sudo: ver scripts/quadrante-sudoers ----------
+# info: JSON com o papel, a configuração (sem o webhook) e a chave pública deste servidor (criada se ainda não existe)
+cmd_info() {
+  local chave; chave=$(chave_publica)
+  local ESTE_NOME="" OUTRO_NOME="" OUTRO_IP="" ENDERECO_PUBLICO="" AVISO_WEBHOOK="" SSH_PORTA=""
+  # shellcheck disable=SC1090
+  [ -r "$CONF" ] && . "$CONF"
+  P="$(cat "$HA_ETC/papel" 2>/dev/null)" C="$chave" EN="$ESTE_NOME" ON="$OUTRO_NOME" OI="$OUTRO_IP" EP="$ENDERECO_PUBLICO" \
+    WH="${AVISO_WEBHOOK:+1}" SP="$SSH_PORTA" LS="$(command -v "$LITESTREAM" >/dev/null && echo 1)" node -e '
+    const e = process.env;
+    process.stdout.write(JSON.stringify({ papel: e.P || null, chavePublica: e.C, esteNome: e.EN || null, outroNome: e.ON || null,
+      outroIp: e.OI || null, endereco: e.EP || null, webhookConfigurado: e.WH === "1", sshPorta: e.SP || null,
+      litestreamInstalado: e.LS === "1" }));'
+}
+
+# configurar-app: lê "chave=valor" do stdin (um por linha) e configura; webhook em branco mantém o atual
+cmd_configurar_app() {
+  local linha k v papel_ini="" outro_ip="" este="" outro="" webhook="" endereco="" porta="22" chave_outro=""
+  while IFS= read -r linha; do
+    k="${linha%%=*}"; v="${linha#*=}"
+    case "$k" in
+      papel) papel_ini="$v" ;;
+      outro_ip) outro_ip="$v" ;;
+      este_nome) este="$v" ;;
+      outro_nome) outro="$v" ;;
+      aviso_webhook) webhook="$v" ;;
+      endereco) endereco="$v" ;;
+      ssh_porta) porta="$v" ;;
+      chave_outro) chave_outro="$v" ;;
+      "") ;;
+      *) falha "campo desconhecido: $k" ;;
+    esac
+  done
+  # shellcheck disable=SC1090
+  if [ -z "$webhook" ] && [ -r "$CONF" ]; then webhook=$(. "$CONF"; echo "${AVISO_WEBHOOK:-}"); fi
+  chave_valida "$chave_outro" || falha "Chave do outro servidor inválida: copie a linha inteira (ssh-ed25519 …) que aparece na tela dele."
+  [ "$chave_outro" != "$(chave_publica)" ] || falha "Essa é a chave DESTE servidor. Cole a chave que aparece na tela do outro."
+  cmd_configurar --pelo-app --papel "$papel_ini" --outro-ip "$outro_ip" --este-nome "$este" --outro-nome "$outro" \
+    --aviso-webhook "$webhook" --endereco "$endereco" --ssh-porta "$porta"
+  install -d -m 755 /etc/ssh/quadrante-ha
+  printf 'restrict %s\n' "$chave_outro" > /etc/ssh/quadrante-ha/authorized_keys # só o outro servidor
+  chmod 644 /etc/ssh/quadrante-ha/authorized_keys
+  echo ok
+}
+
+# desativar: volta a ser um servidor único (só no ativo; a reserva não tem a tela no ar)
+cmd_desativar() {
+  [ "$(papel)" = reserva ] && falha "Este servidor é a RESERVA. Promova-o antes ou desative a alta disponibilidade no ativo."
+  servico_parar litestream
+  systemctl disable --now quadrante-ha-tick.timer quadrante-ha-boot.service >/dev/null 2>&1 || true
+  rm -f "$HA_ETC/papel" "$HA_CHROOT/papel" "$CONF" "$HA_ESTADO_APP" "$HA_ETC/litestream.yml"
+  : > /etc/ssh/quadrante-ha/authorized_keys 2>/dev/null || true # fecha o canal
+  systemctl enable "pm2-$HA_USUARIO_APP" >/dev/null 2>&1 || true
+  [ -s "$HA_TUNEL_ENV" ] && systemctl enable quadrante-cloudflared >/dev/null 2>&1
+  registrar "alta disponibilidade desativada: servidor único de novo"
+  echo ok
 }
 
 ajuda() {
@@ -624,6 +711,9 @@ case "$cmd" in
   boot) cmd_boot ;;
   configurar) cmd_configurar "$@" ;;
   autorizar) cmd_autorizar "$@" ;;
+  info) cmd_info ;;
+  configurar-app) cmd_configurar_app ;;
+  desativar) cmd_desativar ;;
   ajuda|-h|--help) ajuda ;;
   *) echo "comando desconhecido: $cmd" >&2; ajuda; exit 2 ;;
 esac

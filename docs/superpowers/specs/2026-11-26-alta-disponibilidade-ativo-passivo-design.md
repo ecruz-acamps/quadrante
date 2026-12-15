@@ -222,6 +222,10 @@ papel, comandos, regra de boot) é reaproveitado.
 - **Um canal só entre os servidores:** o SFTP do usuário `qdreplica`, preso em `/var/lib/quadrante/replica`. Por ele
   passam a réplica do Litestream, o papel de cada um (arquivo `papel` na raiz, só leitura), o batimento a cada 30 s,
   as cópias do `.env` e do token do túnel e o pedido de rebaixar do `voltar`. Nenhum serviço novo fica exposto.
+- **Configuração pela tela** (Configurações › Alta disponibilidade): a tela chama `quadrante-ha info`,
+  `configurar-app` (dados pelo stdin) e `desativar` por `sudo`, numa regra fixa como a do túnel
+  (`scripts/quadrante-sudoers`). Valida em TypeScript (`src/lib/haConfig.ts`) e de novo no bash. A reserva para 20 s
+  depois de salvar, para a tela receber a resposta.
 - **Papel** em `/etc/quadrante-ha/papel` (legível pelo cron do usuário do app), não em `/etc/quadrante`.
 - **Configurações gravadas no `.env`** (Microsoft, Discord, senha do backup…): em vez de passarem para o banco, o
   ativo **copia o `.env` inteiro** para a reserva sempre que ele muda, e o `promover` o instala. Cobre todos os

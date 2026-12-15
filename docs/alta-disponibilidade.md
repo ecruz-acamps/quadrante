@@ -5,7 +5,7 @@ Cloudflare e a réplica ficam ligados nele. O outro é a **reserva**: fica tudo 
 banco a cada ~1 segundo.
 
 Se o ativo cair, chega um aviso no seu celular. Você entra na reserva e roda **um** comando, e ela assume em cerca
-de 2 minutos. Os dados perdidos ficam em ~1 segundo, e ninguém precisa entrar de novo no sistema.
+de 2 minutos. A troca é pelo terminal, porque na reserva o sistema fica parado; a configuração é pela tela. Os dados perdidos ficam em ~1 segundo, e ninguém precisa entrar de novo no sistema.
 
 O desenho completo está em `docs/superpowers/specs/2026-11-26-alta-disponibilidade-ativo-passivo-design.md`.
 
@@ -18,46 +18,59 @@ O desenho completo está em `docs/superpowers/specs/2026-11-26-alta-disponibilid
 - Um **canal privado no Discord** só seu, com as notificações do celular ligadas para ele, e um webhook desse canal
   (Configurações do canal › Integrações › Webhooks › Novo webhook › Copiar URL). É por ele que chegam os avisos.
 
-## Instalação (uma vez)
+## Instalação (uma vez), pela tela
 
-Nos comandos abaixo, `10.0.0.1` é o IP do servidor 1 na VPN e `10.0.0.2` o do servidor 2. Troque pelos de vocês.
+Tudo é feito em **Configurações › Alta disponibilidade**, em cada um dos dois servidores.
 
 ### 1. Atualizar os dois servidores
 
-Em cada um, rode o instalador de novo. Ele instala o Litestream e os comandos da alta disponibilidade, mas não liga
-nada:
+Em cada um, rode o instalador de novo. Ele instala o Litestream e as peças da alta disponibilidade, mas não liga nada:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ecruz-acamps/quadrante/main/install.sh | sudo bash
 ```
 
-### 2. Servidor 1 (o que está no ar hoje) como ativo
+### 2. Abrir a tela nos dois
+
+- **Servidor 1** (o que está no ar hoje): entre no sistema normalmente e abra Configurações › Alta disponibilidade.
+- **Servidor 2** (instalação nova, sem usuários): abra `http://IP-DO-SERVIDOR-2:4008/restaurar` na rede local e use
+  **"Começar do zero"** para criar um administrador provisório. Entre com ele e abra Configurações › Alta
+  disponibilidade. Os usuários e os dados de verdade chegam com a réplica; esse administrador provisório some quando
+  o servidor 2 for promovido.
+
+### 3. Trocar as chaves
+
+Cada tela mostra a **"Chave deste servidor"**, com um botão **Copiar**. Cole a chave do servidor 1 no campo **"Chave do
+outro servidor"** da tela do servidor 2, e a do servidor 2 na tela do servidor 1.
+
+### 4. Salvar: primeiro o ativo, por último a reserva
+
+- **Servidor 1:** marque **"o ativo"** e preencha:
+  - os nomes (ex.: Servidor 1 e Servidor 2);
+  - o **IP do servidor 2 na VPN**;
+  - o endereço público;
+  - o **webhook do Discord** (o seu canal privado).
+  
+  Depois clique em **Salvar e ligar**.
+- **Servidor 2:** marque **"a reserva"** e preencha o mesmo, com o **IP do servidor 1 na VPN**. Clique em **Salvar e
+  ligar**. Em cerca de 20 segundos o sistema no servidor 2 para: daqui para frente ele só recebe a réplica.
+
+### 5. Conferir
+
+Em 1 a 2 minutos, a tela do servidor 1 mostra o servidor 2 como `reserva`, com o último sinal de poucos segundos, e
+"✓ Réplica em dia".
+
+Na tela também há **"Alterar configuração"** (trocar o webhook, o IP…) e **"Desativar alta disponibilidade"** (o
+servidor volta a ser único).
+
+### Pelo terminal (alternativa)
 
 ```bash
 sudo quadrante-ha configurar --papel ativo --outro-ip 10.0.0.2 --este-nome "Servidor 1" --outro-nome "Servidor 2" --endereco quadrante.movimentocampista.com.br --aviso-webhook "https://discord.com/api/webhooks/…"
 ```
 
-No fim, ele mostra uma linha `sudo quadrante-ha autorizar "ssh-ed25519 …"`. Copie a linha inteira.
-
-### 3. Servidor 2 como reserva
-
-```bash
-sudo quadrante-ha configurar --papel reserva --outro-ip 10.0.0.1 --este-nome "Servidor 2" --outro-nome "Servidor 1" --endereco quadrante.movimentocampista.com.br --aviso-webhook "https://discord.com/api/webhooks/…"
-```
-
-Depois, ainda no servidor 2, cole a linha que o servidor 1 mostrou (`sudo quadrante-ha autorizar "…"`). Por fim,
-copie a linha `autorizar` que o servidor 2 mostrou e rode-a no **servidor 1**.
-
-### 4. Conferir (1 a 2 minutos depois)
-
-Em qualquer um dos dois:
-
-```bash
-sudo quadrante-ha estado
-```
-
-O servidor 2 deve mostrar o papel do outro como `ativo` e a "última mudança recebida" em poucos segundos. Em
-Configurações › Alta disponibilidade (no sistema) aparece "✓ Réplica em dia".
+No servidor 2, use `--papel reserva` e o IP do servidor 1. Depois, em cada um, rode a linha `sudo quadrante-ha
+autorizar "ssh-ed25519 …"` que o **outro** mostrou.
 
 ## No dia a dia
 
