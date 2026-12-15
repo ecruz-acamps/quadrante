@@ -26,7 +26,10 @@ Tudo é feito em **Configurações › Alta disponibilidade**, em cada um dos do
 
 ### 1. Atualizar os dois servidores
 
-Em cada um, rode o instalador de novo. Ele instala o Litestream e as peças da alta disponibilidade, mas não liga nada.
+Em cada um, primeiro atualize pelo botão **"Atualizar o sistema"** (Configurações), como sempre. Depois rode o
+instalador de novo, de preferência fora do horário de uso. Como a versão já estará compilada, ele não recompila nem
+reinicia o sistema: só instala o Litestream, o etcd e as peças da alta disponibilidade, sem ligar nada. Se a versão
+ainda não estiver compilada, ele compila ao lado e só troca no fim, como o botão.
 É a **última vez** que o instalador é necessário: daí em diante o botão "Atualizar o sistema" mantém essas peças em dia
 sozinho.
 

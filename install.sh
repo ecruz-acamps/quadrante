@@ -59,8 +59,10 @@ verde "✓ usuário '$USUARIO' e /var/log/quadrante"
 
 etapa "4/9 · Código em $DIR"
 ATUALIZANDO=""
+RODANDO="" # a versão compilada que está no ar (gravada no build)
 if [ -d "$DIR/.git" ]; then
   ATUALIZANDO=1
+  RODANDO=$(cat "$DIR/.next/QUADRANTE_VERSAO" 2>/dev/null || true)
   BANCO="$DIR/prisma/quadrante.db"
   if [ -s "$BANCO" ]; then
     COPIA="$BANCO.bak-antes-deploy-$(date +%Y%m%d-%H%M)"
@@ -73,6 +75,8 @@ if [ -d "$DIR/.git" ]; then
     fi
     echo "Cópia de segurança do banco: $COPIA"
   fi
+  # o Next reescreve o tsconfig ao compilar em outra pasta: volta ao do git para o pull não travar (como no atualizar.sh)
+  como_app git -C "$DIR" checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null || true
   como_app git -C "$DIR" fetch -q origin "$BRANCH"
   como_app git -C "$DIR" checkout -q "$BRANCH"
   como_app git -C "$DIR" pull -q --ff-only origin "$BRANCH"
@@ -104,22 +108,53 @@ else
 fi
 
 etapa "6/9 · Dependências, banco e build (alguns minutos; detalhes em $LOG)"
-if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && npm run build && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
-  tail -n 40 "$LOG"
-  erro "Falha ao preparar o sistema. O registro completo está em $LOG"
+VERSAO=$(como_app git -C "$DIR" rev-parse HEAD)
+NAO_REINICIAR=""
+if [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ] && [ -d "$DIR/node_modules" ] && [ "$RODANDO" = "$VERSAO" ]; then
+  # esta versão já está compilada e no ar (p.ex. pelo botão "Atualizar o sistema"): não mexe em nada do app
+  como_app bash -c "cd '$DIR' && npx prisma migrate deploy" >> "$LOG" 2>&1 || erro "As migrações do banco falharam. O registro está em $LOG"
+  NAO_REINICIAR=1
+  verde "✓ versão ${VERSAO:0:7} já compilada e no ar: nada a refazer (o sistema seguiu funcionando)"
+elif [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ]; then
+  # sistema no ar: compila ao lado (.next-novo) e só troca no fim, como o botão "Atualizar o sistema".
+  # Se algo falhar, o sistema segue no ar com a versão anterior.
+  mudou() { [ -z "$RODANDO" ] || ! como_app git -C "$DIR" diff --quiet "$RODANDO" "$VERSAO" -- "$@" 2>/dev/null; }
+  PASSOS="true"
+  if [ ! -d "$DIR/node_modules" ] || mudou package-lock.json; then PASSOS="npm ci --no-audit --no-fund && npx prisma generate"
+  elif mudou prisma/schema.prisma; then PASSOS="npx prisma generate"; fi
+  if ! como_app bash -c "cd '$DIR' && $PASSOS && npx prisma migrate deploy && rm -rf .next-novo && QUADRANTE_DIST_DIR=.next-novo npm run build" >> "$LOG" 2>&1 \
+      || ! { como_app git -C "$DIR" checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null; [ -s "$DIR/.next-novo/BUILD_ID" ]; }; then
+    rm -rf "$DIR/.next-novo"
+    tail -n 40 "$LOG"
+    erro "Falha ao preparar a versão nova. O sistema continua no ar com a versão anterior. O registro completo está em $LOG"
+  fi
+  echo "$VERSAO" > "$DIR/.next-novo/QUADRANTE_VERSAO"; chown "$USUARIO:$USUARIO" "$DIR/.next-novo/QUADRANTE_VERSAO"
+  rm -rf "$DIR/.next-antigo"
+  mv "$DIR/.next" "$DIR/.next-antigo" && mv "$DIR/.next-novo" "$DIR/.next"
+  verde "✓ versão ${VERSAO:0:7} compilada ao lado e trocada (a anterior ficou em .next-antigo)"
+else
+  # instalação nova
+  if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && npm run build && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
+    tail -n 40 "$LOG"
+    erro "Falha ao preparar o sistema. O registro completo está em $LOG"
+  fi
+  verde "✓ dependências, banco e build prontos"
 fi
-verde "✓ dependências, banco e build prontos"
+# liga (ou recarrega) o sistema no pm2; se nada mudou e ele já está no ar, deixa como está
+iniciar_app() {
+  if [ -n "$NAO_REINICIAR" ] && como_app pm2 describe quadrante >/dev/null 2>&1; then return 0; fi
+  como_app pm2 startOrReload "$DIR/ecosystem.config.cjs" --update-env >> "$LOG" 2>&1
+  como_app pm2 save >> "$LOG" 2>&1
+}
 
 etapa "7/9 · Iniciando o sistema (pm2, porta $PORTA)"
 if [ "$PAPEL_HA" = reserva ]; then
   verde "✓ servidor RESERVA da alta disponibilidade: o sistema fica parado aqui (quadrante-ha estado)"
 elif [ -n "$PAPEL_HA" ]; then
-  como_app pm2 startOrReload "$DIR/ecosystem.config.cjs" --update-env >> "$LOG" 2>&1
-  como_app pm2 save >> "$LOG" 2>&1
+  iniciar_app
   verde "✓ sistema no ar (alta disponibilidade: quem o liga no boot é o quadrante-ha)"
 else
-como_app pm2 startOrReload "$DIR/ecosystem.config.cjs" --update-env >> "$LOG" 2>&1
-como_app pm2 save >> "$LOG" 2>&1
+iniciar_app
 if env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$USUARIO" --hp "/home/$USUARIO" >> "$LOG" 2>&1; then
   verde "✓ o sistema volta sozinho após reiniciar a máquina"
 else
