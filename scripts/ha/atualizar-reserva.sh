@@ -10,6 +10,7 @@ ALVO="${1:?uso: atualizar-reserva.sh <commit>}"
 DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$DIR"
 unset NODE_ENV # sem isto o npm ci pularia as dependências de build
+export QUADRANTE_BUILD_SERVIDOR=1 # sem o lembrete de atualização do Next, que interromperia o build (next.config.ts)
 
 echo "== reserva: atualizando para ${ALVO:0:7} ($(date '+%Y-%m-%d %H:%M:%S')) =="
 ANTES="$(git rev-parse HEAD)"

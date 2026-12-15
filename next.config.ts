@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   // nesse build, a checagem de tipos não pode ler a .next da versão no ar (ver tsconfig.atualizacao.json)
   typescript: { tsconfigPath: process.env.QUADRANTE_DIST_DIR ? "tsconfig.atualizacao.json" : "tsconfig.json" },
   poweredByHeader: false,
+  // Nos servidores, quem compila são os scripts (botão "Atualizar o sistema", instalador, reserva), sem ninguém no
+  // terminal: o lembrete de atualização de segurança do Next interromperia o build e travaria a atualização. Eles
+  // marcam QUADRANTE_BUILD_SERVIDOR=1; no computador de desenvolvimento o lembrete continua (padrão "security").
+  experimental: { agentUpgrade: process.env.QUADRANTE_BUILD_SERVIDOR === "1" ? false : "security" },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
