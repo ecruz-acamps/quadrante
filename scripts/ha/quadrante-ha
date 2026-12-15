@@ -475,10 +475,12 @@ cmd_promover() {
   diz "Promovendo $ESTE_NOME a ativo."
   parar_tudo
   local novo="$BANCO.promover-novo"
-  rm -f "$novo" "$novo-wal" "$novo-shm"
-  "$LITESTREAM" restore -o "$novo" "file://$ENTRADA/db" >> "$HA_LOG" 2>&1 || falha "litestream restore falhou (detalhes em $HA_LOG). Nada foi trocado."
+  # o restore do Litestream escreve em "$novo.tmp" (e -wal/-shm dele): nada disso pode sobrar na pasta do app
+  rm -f "$novo" "$novo-wal" "$novo-shm" "$novo".tmp*
+  "$LITESTREAM" restore -o "$novo" "file://$ENTRADA/db" >> "$HA_LOG" 2>&1 || { rm -f "$novo"*; falha "litestream restore falhou (detalhes em $HA_LOG). Nada foi trocado."; }
+  rm -f "$novo".tmp*
   local ok; ok=$(sqlite3 "$novo" 'PRAGMA integrity_check' 2>&1 | head -n 1)
-  [ "$ok" = ok ] || falha "o banco restaurado não passou na checagem de integridade ($ok). Nada foi trocado."
+  [ "$ok" = ok ] || { rm -f "$novo"*; falha "o banco restaurado não passou na checagem de integridade ($ok). Nada foi trocado."; }
   sqlite3 "$novo" 'PRAGMA journal_mode=WAL' >/dev/null 2>&1 || true
 
   install -d "$(dirname "$BANCO")"
