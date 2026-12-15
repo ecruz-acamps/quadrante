@@ -119,7 +119,15 @@ ultima_mudanca_recebida() {
 }
 
 # ---------- canal SFTP com o outro servidor ----------
+# A chave é do usuário do sistema, só para ele (600): o Litestream roda como esse usuário, e o root (vigia, tela) lê
+# qualquer arquivo. Não pode ser 640: o ssh do root recusa chave própria que outros leem ("UNPROTECTED PRIVATE KEY").
+acertar_chave() {
+  [ -e "$CHAVE" ] || return 0
+  chown "$HA_USUARIO_APP:$HA_USUARIO_APP" "$CHAVE" 2>/dev/null || true
+  chmod 600 "$CHAVE"
+}
 sftp_lote() { # stdin = comandos do sftp
+  [ "$(stat -c %a "$CHAVE" 2>/dev/null)" = 600 ] || acertar_chave # corrige servidores configurados antes
   sftp -q -b - -i "$CHAVE" -P "$SSH_PORTA" \
     -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
     -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HA_ETC/known_hosts" \
@@ -1108,7 +1116,7 @@ CONF
 
   # chave deste servidor para falar com o outro (o Litestream roda como o usuário do app: ele precisa ler)
   if [ ! -s "$CHAVE" ]; then ssh-keygen -q -t ed25519 -N '' -C "quadrante-ha@$(hostname -s)" -f "$CHAVE"; fi
-  chgrp "$HA_USUARIO_APP" "$CHAVE" 2>/dev/null && chmod 640 "$CHAVE"
+  acertar_chave
   touch "$HA_ETC/known_hosts"; chgrp "$HA_USUARIO_APP" "$HA_ETC/known_hosts" 2>/dev/null; chmod 664 "$HA_ETC/known_hosts"
 
   # usuário do canal, preso no chroot (só SFTP, só chave)
@@ -1191,7 +1199,7 @@ chave_valida() { [[ "$1" =~ ^ssh-ed25519\ [A-Za-z0-9+/]{60,80}=*(\ [A-Za-z0-9@._
 chave_publica() {
   install -d -m 755 "$HA_ETC"
   if [ ! -s "$CHAVE" ]; then ssh-keygen -q -t ed25519 -N '' -C "quadrante-ha@$(hostname -s)" -f "$CHAVE"; fi
-  chgrp "$HA_USUARIO_APP" "$CHAVE" 2>/dev/null && chmod 640 "$CHAVE"
+  acertar_chave
   cat "$CHAVE.pub"
 }
 
