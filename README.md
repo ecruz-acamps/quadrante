@@ -25,8 +25,9 @@ Produção: `https://quadrante.movimentocampista.com.br` (acesso restrito a quem
 9. [Publicando em produção](#publicando-em-produção)
 10. [Backup e recuperação](#backup-e-recuperação)
 11. [Mudar de servidor / restaurar o servidor completo](#mudar-de-servidor--restaurar-o-servidor-completo)
-12. [Operação do dia a dia](#operação-do-dia-a-dia)
-13. [Solução de problemas](#solução-de-problemas)
+12. [Alta disponibilidade (dois servidores)](#alta-disponibilidade-dois-servidores)
+13. [Operação do dia a dia](#operação-do-dia-a-dia)
+14. [Solução de problemas](#solução-de-problemas)
 
 ---
 
@@ -100,19 +101,19 @@ A logo oficial é a do **Acampamento São Padre Pio** (`public/logo.png`; os íc
 
 ## Roteiro (o que vem por aí)
 
-Nada desta lista está em produção. Cada item tem spec e/ou plano em `docs/superpowers/`. A **Inscrição de servos** já saiu da lista: está em produção desde 2026-10-24 (spec e plano em `docs/superpowers/`).
+Nada desta lista está em produção. Cada item tem spec e/ou plano em `docs/superpowers/`. A **Inscrição de servos** já saiu da lista: está em produção desde 2026-10-24 (spec e plano em `docs/superpowers/`). A **alta disponibilidade** também saiu: está instalada e rodando nos dois servidores (veja [Alta disponibilidade](#alta-disponibilidade-dois-servidores)); dela só falta a testemunha (terceiro voto).
 
 | Item | Situação |
 |---|---|
 | **v1.2: Evangelização** (equipes de visita e sorteio das casas dos neocampistas por cidade) | Implementada e testada, **ainda não publicada em produção** (a migração do banco já foi aplicada, é só acréscimo). Falta conferir a tabela de vizinhança entre cidades (rascunho em `scripts/seed-cidades.ts`). Equipes de 3 pessoas (com carro), 3 a 4 casas por equipe, e uma equipe nunca visita a cidade de um dos seus membros. |
 | **Coordenador em `/meu-setor`** (login que só enxerga o próprio setor) | Adiado; spec e plano prontos. |
-| **Alta disponibilidade ativo-passivo** (servidor 2 em outro local assume se o servidor 1 cair: réplica contínua do banco com Litestream pela VPN, troca automática em ~4 min com ~1 s de perda, aviso no celular, nunca dois ativos) | **Pronta, falta instalar nos dois servidores.** Troca automática (a reserva assume em ~4 min, ou ~1 min com a testemunha na OCI: `docs/testemunha-oci.md`; quem cai volta como reserva; o ativo isolado se rebaixa sozinho), desligável. O botão "Atualizar o sistema" mantém as peças em dia. Configuração pela tela (Configurações › Alta disponibilidade); guia em `docs/alta-disponibilidade.md`; desenho em `docs/superpowers/specs/2026-11-26-alta-disponibilidade-ativo-passivo-design.md`. |
+| **Testemunha da alta disponibilidade** (terceiro voto, para a troca automática ser mais rápida e segura mesmo com a VPN caída) | **Falta instalar.** Passo a passo em `docs/testemunha-oci.md`; falta decidir a rede (internet com mTLS, Tailscale ou pela VPN do FortiGate). |
 | **Núcleo da ficha pela faixa da Governança** (digitar o número da ficha do neocampista preenche o núcleo, pelas faixas de números que o sistema de governança dá a cada núcleo) | **Melhoria planejada, para tratar depois.** Desenho e decisões em aberto em `docs/superpowers/specs/2026-12-01-nucleo-pela-faixa-da-governanca-design.md`. |
 | **Agenda de servir em app Android** (CPF + lista de quem já fez o acampamento, agenda das próximas missões, Capacitor) e **inscrição para fazer o acampamento** integrada ao sistema de pré-fichas por API | Adiado; desenho guardado em `docs/superpowers/specs/2026-10-24-agenda-servir-app-ADIADO-design.md`. |
 
 ## Tecnologias
 
-- **Next.js 16** (App Router, Server Components e Server Actions) + **React 19** + **TypeScript**
+- **Next.js 16.5** (App Router, Server Components e Server Actions) + **React 19** + **TypeScript**
 - **Tailwind CSS 4**
 - **Prisma 6** com **SQLite** (um único arquivo de banco)
 - **ExcelJS** para exportação de planilhas
@@ -120,6 +121,7 @@ Nada desta lista está em produção. Cada item tem spec e/ou plano em `docs/sup
 - Login por senha **ou Microsoft** (Microsoft Entra ID, restrito ao tenant da organização)
 - Microsoft Graph (OneDrive/SharePoint) para as fichas preenchidas e o backup; Discord (webhooks) para os alertas
 - **PM2** para manter o processo no ar
+- **Litestream** (réplica contínua do banco por SFTP) e **etcd** (testemunha, opcional) na alta disponibilidade
 
 > Esta versão do Next.js tem mudanças em relação ao que muitos tutoriais mostram. Antes de alterar convenções
 > do framework, leia a documentação em `node_modules/next/dist/docs/` (veja `AGENTS.md`).
@@ -167,9 +169,12 @@ sozinho após reiniciar a máquina) e recria o agendamento dos backups. Também 
 prontos para o acesso pela internet, **sem ligar nenhum túnel**. No fim ele mostra o endereço
 `http://<IP>:4008/restaurar` e um **código de restauração** (uso único).
 
-**Rodar de novo atualiza** o sistema: não troca `AUTH_SECRET`/`BACKUP_PASSPHRASE` nem apaga o banco (antes de atualizar
-ele guarda uma cópia em `prisma/quadrante.db.bak-antes-deploy-AAAAMMDD`). Variáveis opcionais: `QUADRANTE_DIR`,
-`QUADRANTE_REPO`, `QUADRANTE_BRANCH`.
+**Rodar de novo atualiza** o sistema e pode ser feito com ele no ar: não troca `AUTH_SECRET`/`BACKUP_PASSPHRASE` nem
+apaga o banco (antes de atualizar ele guarda uma cópia em `prisma/quadrante.db.bak-antes-deploy-AAAAMMDD`). Se a versão
+baixada já é a que está no ar, ele só confere as migrações e **não recompila nem reinicia**; senão compila a versão nova
+ao lado (`.next-novo`, duas tentativas) e só então troca as pastas, com poucos segundos fora do ar. Também instala ou
+atualiza os componentes do servidor (auxiliar do túnel, regra do sudo e as peças da alta disponibilidade, sem ligar
+nada). Variáveis opcionais: `QUADRANTE_DIR`, `QUADRANTE_REPO`, `QUADRANTE_BRANCH`.
 
 ### Primeiro acesso: restaurar o backup pela interface
 
@@ -312,7 +317,7 @@ Primeira vez (o `install.sh` já faz tudo isto; use só se preferir manual):
 ```bash
 npm ci
 npx prisma generate
-npx prisma migrate deploy     # aplica migrações pendentes (faça backup do banco antes!)
+node scripts/migrar-banco.mjs # aplica migrações pendentes (faça backup do banco antes!)
 npm run build
 pm2 start ecosystem.config.cjs                  # escuta na porta 4008
 pm2 save && pm2 startup                          # volta sozinho após reiniciar a máquina
@@ -327,11 +332,22 @@ O servidor de produção segue o branch `main`: o que for mesclado lá vira atua
    **Verificar agora** força a consulta.
 2. **Atualizar agora** faz uma cópia do banco, baixa o código, roda as migrações e compila a versão nova em
    `.next-novo`, **com o sistema no ar** usando a `.next` atual. `npm ci` e `prisma generate` só rodam quando
-   `package-lock.json`/`schema.prisma` mudaram.
+   `package-lock.json`/`schema.prisma` mudaram. As migrações são aplicadas por `scripts/migrar-banco.mjs`, que
+   funciona com o app e o Litestream usando o banco (o `prisma migrate deploy` exige o banco só para ele e daria
+   "database is locked"); sem migração pendente, nada é tocado. O build é tentado duas vezes. O mesmo botão também
+   instala os **componentes do servidor** na versão nova (alta disponibilidade e auxiliares de root, pelo
+   `quadrante-sistema componentes`), sem precisar rodar o `install.sh` de novo.
 3. No fim o próprio app troca as pastas (a anterior fica em `.next-antigo`) e reinicia pelo pm2: **cerca de 3 a 5
    segundos** fora do ar. A tela recarrega sozinha. Se a página estiver fechada, a troca acontece do mesmo jeito.
 4. Se algo falhar (rede, migração, build), nada é trocado e o sistema segue na versão anterior; o registro aparece na
    tela (e em `logs/atualizacao.log`).
+5. Com a alta disponibilidade ligada, atualize só o **ativo**: a **reserva se atualiza sozinha** para a mesma versão
+   (no próximo sinal do ativo, normalmente em poucos minutos; o build leva alguns minutos), com as peças, e tenta de
+   novo a cada hora se falhar. Enquanto isso a tela mostra "Versões diferentes".
+
+Os builds feitos no servidor (botão, `install.sh`, reserva) usam `QUADRANTE_BUILD_SERVIDOR=1`, que desliga o lembrete
+de atualização de segurança do Next (`experimental.agentUpgrade` em `next.config.ts`): sem ninguém para responder, ele
+pararia o build. Em desenvolvimento o lembrete continua.
 
 Cuidados: migrações rodam antes da troca, então a versão antiga atende alguns minutos com o banco já migrado
 (acréscimos de colunas/tabelas não atrapalham; remoções e renomeações precisam ser feitas em duas versões). Quando
@@ -343,8 +359,8 @@ minuto. Para voltar à versão anterior manualmente: `mv .next .next-novo-ruim &
 ```bash
 git pull
 cp prisma/quadrante.db prisma/quadrante.db.bak-antes-deploy-$(date +%Y%m%d)
-npm ci && npx prisma generate && npx prisma migrate deploy
-npm run build
+npm ci && npx prisma generate && node scripts/migrar-banco.mjs
+QUADRANTE_BUILD_SERVIDOR=1 npm run build
 pm2 restart quadrante
 ```
 
@@ -436,6 +452,24 @@ bash scripts/teste-quadrante-tunel.sh   # auxiliar root do túnel e regra do sud
 npx tsx scripts/gerar-backup-teste.ts /tmp/qd "senha-de-teste-123"   # backup SINTÉTICO para testar a restauração
 ```
 
+## Alta disponibilidade (dois servidores)
+
+Dois servidores em locais diferentes: o **ativo** atende e o **reserva** fica parado, recebendo pelo Litestream (SFTP
+pela VPN) uma réplica contínua do banco. Nunca há dois ativos. Configuração e estado em **Configurações › Alta
+disponibilidade** (só SUPER); guia completo em `docs/alta-disponibilidade.md`.
+
+- **Troca automática:** se o ativo cair, a reserva assume em ~4 min (~1 min com a testemunha), com cerca de 1 s de
+  perda de dados, e avisa no celular; quem caiu volta como reserva. O ativo que fica isolado se rebaixa sozinho.
+  Pode ser desligada. Sem a testemunha (`docs/testemunha-oci.md`, ainda não instalada), a decisão é só entre os dois.
+- **Alternar servidor:** no ativo, o botão **Alternar para <outro>** passa o sistema para a reserva de propósito
+  (manutenção no servidor 1, ou voltar para ele depois). Só fica liberado sem avisos, com a outra máquina como
+  reserva, sinal recente e réplica em dia. A reserva confere a réplica antes de assumir; se falhar depois que o ativo
+  já se rebaixou, o antigo ativo **retoma sozinho** e chega um alerta. Pelo terminal: `sudo quadrante-ha alternar`.
+- **Atualização:** atualize só o ativo; a reserva se atualiza sozinha (veja acima) e as peças vêm junto pelo botão.
+- **Comandos úteis:** `sudo quadrante-ha estado` (papel, sinal do outro, réplica), `sudo quadrante-ha promover`
+  (troca manual na reserva), `sudo quadrante-ha autorizar` (aceita a chave do outro servidor). Registro em
+  `/var/log/quadrante/ha.log`.
+
 ## Operação do dia a dia
 
 - **Nova missão:** menu Missões → criar (tipo, ano, valores, link do Cerco). Depois troque a missão ativa no
@@ -447,16 +481,23 @@ npx tsx scripts/gerar-backup-teste.ts /tmp/qd "senha-de-teste-123"   # backup SI
 - **Exportar:** **Exportar Excel** no Quadrante (missão ativa); o dashboard do Cerco também exporta a escala.
 - **Usuários:** menu Usuários; perfis ADMIN só veem as missões que você liberar.
 - **Cerco público:** ligue/desligue em Configurações; o link é `/cerco/<slug da missão>`.
+- **Manutenção num servidor:** Configurações › Alta disponibilidade › **Alternar servidor** passa o sistema para o
+  outro; depois da manutenção, alterne de volta do mesmo jeito.
 
 ## Solução de problemas
 
 | Sintoma | O que verificar |
 |---|---|
-| Ninguém consegue logar após restaurar | `AUTH_SECRET` diferente do original (todos precisam logar de novo; é normal) ou coluna `sessaoVersao` ausente: rode `npx prisma migrate deploy`. |
+| Ninguém consegue logar após restaurar | `AUTH_SECRET` diferente do original (todos precisam logar de novo; é normal) ou coluna `sessaoVersao` ausente: rode `node scripts/migrar-banco.mjs`. |
 | Login Microsoft dá erro `AADSTS50011` (redirect URI) | `ENTRA_REDIRECT_URI`/`ONEDRIVE_REDIRECT_URI` no `.env` precisam ser idênticas às cadastradas no aplicativo do Entra. |
 | Ficha com "⚠ Fora de ordem no OneDrive" | Passe o mouse para ver o motivo; "reconecte em Configurações" quer dizer que o acesso venceu ou foi revogado: **Reconectar OneDrive**. |
 | Volta para o login sem erro (em HTTP) | O cookie é `secure` em produção; use HTTPS ou, só em rede local, `COOKIE_SECURE=false`. |
-| Erro de coluna/tabela do Prisma | Falta `npx prisma migrate deploy` e/ou `npx prisma generate`. |
+| Erro de coluna/tabela do Prisma | Falta `node scripts/migrar-banco.mjs` e/ou `npx prisma generate`. |
+| Migração dá "database is locked" | O `prisma migrate deploy` não roda com o app e o Litestream usando o banco; use `node scripts/migrar-banco.mjs`. |
+| Build para com "Permission denied" em `prisma/…promover-novo…` | Sobra de uma promoção da alta disponibilidade (arquivos do root): `sudo rm -f /opt/quadrante/prisma/*.promover-novo*` e atualize de novo (as versões novas já limpam sozinhas). |
+| Build para no lembrete de segurança do Next ("o build não gerou a pasta esperada") | Rode o build com `QUADRANTE_BUILD_SERVIDOR=1` (o botão e os scripts já fazem isso) ou atualize o Next. |
+| Réplica não sobe: "UNPROTECTED PRIVATE KEY FILE" ou, no outro servidor, "penalty: failed authentication" | A chave em `/etc/quadrante-ha` precisa ser do usuário `quadrante` com modo 600; depois `sudo systemctl restart ssh` no outro servidor para zerar a penalidade do OpenSSH. Se aparecer "contents do not match public", rode `sudo quadrante-ha autorizar` no outro com a chave nova. |
+| "Versões diferentes" não some na alta disponibilidade | Na reserva: `grep atualiz /var/log/quadrante/ha.log \| tail` e `systemctl status quadrante-ha-atualizar-reserva`. |
 | Página antiga após deploy | Rode `npm run build` antes do `pm2 restart quadrante`. |
 | Porta ocupada | `ss -ltnp \| grep 4008` e `pm2 list`. |
-| Logs | `pm2 logs quadrante` |
+| Logs | `pm2 logs quadrante`; atualizações em `logs/atualizacao.log`; alta disponibilidade em `/var/log/quadrante/ha.log`. |
