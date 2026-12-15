@@ -30,7 +30,7 @@ cd /
 command -v apt-get >/dev/null || erro "Este instalador é para Debian/Ubuntu (usa apt-get)."
 
 # roda um comando como o usuário do sistema, com a casa dele (npm e pm2 guardam dados lá)
-como_app() { runuser -u "$USUARIO" -- env HOME="/home/$USUARIO" "$@"; }
+como_app() { runuser -u "$USUARIO" -- env HOME="/home/$USUARIO" QUADRANTE_BUILD_SERVIDOR=1 "$@"; }
 
 cat <<'BANNER'
 

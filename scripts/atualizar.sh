@@ -33,6 +33,7 @@ componentes() {
 
 # o app roda com NODE_ENV=production; sem limpar, o npm ci pularia as dependências de build
 unset NODE_ENV
+export QUADRANTE_BUILD_SERVIDOR=1 # sem o lembrete de atualização do Next, que interromperia o build (next.config.ts)
 
 echo "== INICIADO $(date '+%Y-%m-%d %H:%M:%S') =="
 
@@ -88,7 +89,8 @@ node --no-warnings scripts/migrar-banco.mjs || falhou "as migrações do banco f
 
 passo "Compilando a versão nova (alguns minutos; o sistema continua no ar)"
 rm -rf "$NOVO"
-QUADRANTE_DIST_DIR=.next-novo npm run build || falhou "o build falhou"
+# duas tentativas: o Next às vezes para na primeira e segue na segunda
+{ QUADRANTE_DIST_DIR=.next-novo npm run build || QUADRANTE_DIST_DIR=.next-novo npm run build; } || falhou "o build falhou"
 # o Next pode reescrever o tsconfig ao compilar em outra pasta; volta ao do git para não travar o próximo pull
 git checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null || true
 [ -s "$NOVO/BUILD_ID" ] || falhou "o build não gerou a pasta esperada"
