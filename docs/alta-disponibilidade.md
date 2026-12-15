@@ -138,21 +138,22 @@ Ela **não** troca sozinha (e só avisa) quando:
 > Se o servidor 1 voltar e **não** alcançar o servidor 2 (VPN caída), ele também fica como reserva e avisa. Assim uma
 > máquina que liga sozinha no meio da noite nunca cria dois ativos.
 
-## Voltar para o servidor 1 (planejado)
+## Alternar servidor (manutenção, ou voltar para o servidor 1)
 
-Com os dois no ar, entre no **servidor 1** e rode:
+Com os dois no ar, na tela do **ativo**: Configurações › Alta disponibilidade › **Alternar para …**. O botão só fica
+disponível com o outro como reserva e a réplica em dia.
 
-```bash
-sudo quadrante-ha voltar
-```
+1. O ativo confere a reserva e o Litestream e pede a ela que assuma. Se algo não estiver em dia, recusa e nada muda.
+2. Em até 30 s, a reserva confere a réplica e pede ao ativo que se rebaixe. O ativo para o sistema, manda a última
+   parte da réplica e vira reserva; a reserva restaura o banco e assume.
+3. O sistema fica fora do ar por cerca de 1 minuto e volta no mesmo endereço. Chega um aviso no celular.
+4. **Se a reserva não conseguir assumir** depois que o ativo se rebaixou, ela pede, e o antigo ativo volta sozinho
+   com o próprio banco (nada foi gravado em outro lugar nesse meio-tempo). Também chega um aviso.
 
-Ele pede ao servidor 2 que se rebaixe, espera a última parte da réplica chegar e assume. O sistema fica fora do ar
-por cerca de 1 minuto. Faça fora de horário de uso.
+Agora o servidor que saiu é a reserva: pode desligá-lo para a manutenção (o ativo avisa que a réplica parou e segue no
+ar). Ao religar, ele volta como reserva. Para voltar ao servidor original, use o mesmo botão na tela do novo ativo.
 
-## Manutenção num servidor
-
-Para tirar o ativo do ar de propósito, primeiro passe o papel para o outro com `voltar` (rodado no outro). Para
-desligar a reserva, basta desligá-la: o ativo avisa que a réplica parou e segue no ar.
+Pelo terminal, o equivalente é `sudo quadrante-ha alternar` no ativo, ou `sudo quadrante-ha voltar` na reserva.
 
 ## Comandos
 
@@ -162,6 +163,7 @@ desligar a reserva, basta desligá-la: o ativo avisa que a réplica parou e segu
 | `sudo quadrante-ha promover` | reserva | esta máquina assume (recusa se o outro ainda for o ativo) |
 | `sudo quadrante-ha promover --forcar` | reserva | assume mesmo sem confirmar o outro (pede `FORCAR`; só com certeza de que o outro está desligado) |
 | `sudo quadrante-ha configurar … --troca-automatica 0` | qualquer um | desliga a troca automática (também pela tela) |
+| `sudo quadrante-ha alternar` | ativo | troca planejada pedida pelo ativo (o botão "Alternar servidor") |
 | `sudo quadrante-ha voltar` | reserva | troca planejada: o outro se rebaixa e esta assume |
 | `sudo quadrante-ha rebaixar` | ativo | esta máquina deixa de ser o ativo |
 | `sudo quadrante-ha testemunha estado` | qualquer um | votos do etcd no ar e quem segura a chave do ativo |

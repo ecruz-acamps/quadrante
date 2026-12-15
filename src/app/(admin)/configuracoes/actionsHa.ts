@@ -49,3 +49,17 @@ export async function desativarHaAction(): Promise<EstadoConfigHa> {
   revalidatePath("/configuracoes");
   return { ok: "Alta disponibilidade desativada: este servidor voltou a ser um servidor único." };
 }
+
+// Troca planejada (manutenção): pede à reserva que assuma. O sistema daqui para em seguida; a página cai e volta
+// servida pelo outro servidor no mesmo endereço.
+export async function alternarServidorAction(): Promise<EstadoConfigHa> {
+  await requireRole("SUPER");
+  try {
+    await chamarHa("alternar");
+  } catch (err) {
+    return { erro: err instanceof ErroHa ? err.message : "Não foi possível pedir a troca." };
+  }
+  return {
+    ok: "Pedido enviado. Em até 1–2 minutos o outro servidor assume e o sistema fica fora do ar por cerca de 1 minuto. Esta página vai cair: recarregue em seguida (é o mesmo endereço). Chega um aviso no celular quando terminar.",
+  };
+}
