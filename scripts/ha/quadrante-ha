@@ -27,6 +27,9 @@
 #    - quem volta vira reserva; se os dois se acharem ativos, fica o promovido por último.
 #    quadrante-ha rebaixar                    ESTA máquina deixa de ser o ativo (manutenção)
 #    quadrante-ha voltar                      volta planejada: o outro se rebaixa e ESTA assume (~1 min fora do ar)
+#    quadrante-ha alternar                    (no ativo; botão "Alternar servidor" da tela) passa o sistema para a
+#                                             reserva, p.ex. para manutenção: ela roda o `voltar` no próximo tick. Se
+#                                             ela não conseguir assumir depois que este se rebaixou, este volta sozinho.
 #    quadrante-ha configurar ...              prepara este servidor (ver `quadrante-ha ajuda`)
 #    quadrante-ha autorizar "<chave>"         autoriza a chave pública do outro servidor no canal
 #    quadrante-ha tick                        (timer, a cada 30 s) vigia, réplica, cópias e avisos
@@ -68,6 +71,9 @@ SINAL_ANTES_SEG=120     # troca automática só se a réplica estava em dia quan
 AVISO_REPETE_SEG=900    # e repete a cada 15 min
 REPLICA_ATRASO_SEG=300  # réplica parada há 5 min com o ativo no ar: avisa
 CONFIRMA_IDADE_SEG=60   # promover com réplica mais velha que isto pede confirmação
+ALTERNAR_SINAL_SEG=90   # troca planejada: o sinal do outro precisa ser mais novo que isto (vem a cada 30 s)
+ALTERNAR_VALIDO_SEG=300 # um pedido de troca planejada mais velho que isto é ignorado
+ALTERNAR_RETOMAR_SEG=900 # o antigo ativo só retoma se pediu a troca há menos que isto
 
 # ---------- utilidades ----------
 agora() { date +%s; }
@@ -534,6 +540,74 @@ cmd_voltar() {
   cmd_promover -s
 }
 
+# ---------- alternar (no ativo: passa o sistema para a reserva, p.ex. para manutenção) ----------
+# Só faz o pedido (a tela não pode esperar: o sistema dela vai parar). A reserva confere a réplica e roda o `voltar` no
+# próximo tick; este se rebaixa quando ela pedir. Se ela falhar depois disso, pede para este retomar (pedido-retomar).
+cmd_alternar() {
+  carregar_conf
+  [ "$(papel)" = ativo ] || falha "Este servidor não é o ativo: o botão fica na tela do ativo."
+  local po; po=$(papel_do_outro)
+  [ "$po" = reserva ] || falha "$OUTRO_NOME não responde como reserva (papel: ${po:-não alcançado}). Nada mudou."
+  local bat; bat=$(idade "$ENTRADA/batimento")
+  { [ -n "$bat" ] && [ "$bat" -le "$ALTERNAR_SINAL_SEG" ]; } || falha "O último sinal de $OUTRO_NOME é de ${bat:-?} s atrás: a réplica pode não estar em dia. Nada mudou."
+  servico_ativo litestream || falha "O Litestream (réplica do banco) não está rodando aqui: $OUTRO_NOME não teria os dados em dia. Nada mudou."
+  [ -e "$ENTRADA/pedido-rebaixar" ] && falha "Já há uma troca em andamento."
+  local pedido; pedido=$(mktemp); echo "$(agora) $ESTE_NOME" > "$pedido"
+  remoto_enviar "$pedido" /quadrante/pedido-assumir || { rm -f "$pedido"; falha "Não consegui enviar o pedido a $OUTRO_NOME. Nada mudou."; }
+  rm -f "$pedido"
+  mkdir -p "$HA_ETC/estado"; date +%s > "$HA_ETC/estado/alternando"
+  diz "Troca planejada pedida pela tela: $OUTRO_NOME deve assumir em até 1–2 min."
+  echo ok
+}
+
+# na reserva: o ativo pediu (botão "Alternar servidor"). Devolve 0 se tratou o pedido (assumindo ou não).
+atender_pedido_assumir() {
+  local arq="$ENTRADA/pedido-assumir"
+  [ -e "$arq" ] || return 1
+  local quando; quando=$(cut -d' ' -f1 "$arq" 2>/dev/null | tr -dc '0-9')
+  rm -f "$arq"
+  if [ -z "$quando" ] || [ $(( $(agora) - quando )) -gt "$ALTERNAR_VALIDO_SEG" ]; then
+    registrar "pedido de troca planejada antigo demais: ignorado"; return 0
+  fi
+  local bat; bat=$(idade "$ENTRADA/batimento"); local idr; idr=$(ultima_mudanca_recebida)
+  if [ -z "$idr" ] || [ -z "$bat" ] || [ "$bat" -gt "$ALTERNAR_SINAL_SEG" ]; then
+    avisar "⚠ Troca planejada recusada: $ESTE_NOME não tem a réplica em dia (último sinal do ativo há ${bat:-?} s). $OUTRO_NOME segue como ativo."
+    return 0
+  fi
+  registrar "troca planejada: $OUTRO_NOME pediu; assumindo"
+  if ( cmd_voltar >/dev/null 2>&1 ) && [ "$(papel)" = ativo ]; then
+    return 0 # o promover já mandou o aviso de que este assumiu
+  fi
+  # falhou: se o outro já se rebaixou, ninguém está no ar; pede que ele retome (o banco dele é o mais novo)
+  if [ "$(papel)" != ativo ] && [ "$(papel_do_outro)" = reserva ]; then
+    local p; p=$(mktemp); echo "$(agora) $ESTE_NOME" > "$p"; remoto_enviar "$p" /quadrante/pedido-retomar; rm -f "$p"
+    avisar "🚨 Troca planejada FALHOU em $ESTE_NOME (detalhes em $HA_LOG). Pedi a $OUTRO_NOME que volte a ser o ativo."
+  else
+    avisar "⚠ Troca planejada não aconteceu (detalhes em $HA_LOG em $ESTE_NOME). $OUTRO_NOME segue como ativo."
+  fi
+  return 0
+}
+
+# no antigo ativo, já rebaixado: a reserva não conseguiu assumir. Volta a ser o ativo com o próprio banco (nada foi
+# gravado em outro lugar desde que ele se rebaixou), só se foi ele que pediu a troca há pouco e ninguém está ativo.
+atender_pedido_retomar() {
+  local arq="$ENTRADA/pedido-retomar"
+  [ -e "$arq" ] || return 1
+  rm -f "$arq"
+  local a; a=$(idade "$HA_ETC/estado/alternando")
+  if [ -z "$a" ] || [ "$a" -gt "$ALTERNAR_RETOMAR_SEG" ]; then registrar "pedido para retomar sem troca planejada recente: ignorado"; return 0; fi
+  [ "$(papel_do_outro)" = reserva ] || { registrar "pedido para retomar, mas $OUTRO_NOME não está como reserva: ignorado"; return 0; }
+  if testemunha_armada; then
+    carregar_testemunha
+    pegar_chave || { avisar "🚨 $ESTE_NOME não conseguiu retomar como ativo (sem a chave da testemunha). Rode: sudo quadrante-ha estado"; return 0; }
+  fi
+  rm -f "$HA_ETC/estado/alternando" "$ENTRADA/pedido-rebaixar"
+  gravar_papel ativo
+  iniciar_ativo
+  avisar "✅ $ESTE_NOME voltou a ser o ATIVO às $(date '+%H:%M') (a troca planejada não deu certo em $OUTRO_NOME)."
+  return 0
+}
+
 # ---------- tick (a cada 30 s) ----------
 enviar_se_mudou() { # arquivo local, destino remoto, nome do controle
   local arq="$1" dest="$2" ctl="$HA_ETC/estado/enviado-$3"
@@ -630,6 +704,14 @@ tick_reserva() {
   local bat; bat=$(mktemp); echo "$(agora) reserva $(versao_local)" > "$bat"
   remoto_enviar "$bat" /quadrante/batimento >/dev/null 2>&1 || true
   rm -f "$bat"
+
+  # trocas planejadas (botão "Alternar servidor" na tela do ativo)
+  if atender_pedido_retomar || atender_pedido_assumir; then
+    gravar_estado_app "$(papel)" "$(papel_do_outro)"
+    return
+  fi
+  # o outro assumiu: a troca planejada que este pediu terminou
+  [ "$(awk '{print $2}' "$ENTRADA/batimento" 2>/dev/null)" = ativo ] && rm -f "$HA_ETC/estado/alternando"
 
   # vigia
   local vpn=""; outro_responde_vpn && vpn=1
@@ -1303,6 +1385,7 @@ case "$cmd" in
   promover) cmd_promover "$@" ;;
   rebaixar) cmd_rebaixar ;;
   voltar) cmd_voltar ;;
+  alternar) cmd_alternar ;;
   tick) cmd_tick ;;
   boot) cmd_boot ;;
   guarda) cmd_guarda ;;

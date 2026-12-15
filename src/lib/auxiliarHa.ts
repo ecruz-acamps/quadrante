@@ -12,7 +12,7 @@ export class ErroHa extends Error {
   }
 }
 
-export function chamarHa(sub: "info" | "configurar-app" | "desativar", stdin = "", base: string[] = BASE): Promise<string> {
+export function chamarHa(sub: "info" | "configurar-app" | "desativar" | "alternar", stdin = "", base: string[] = BASE): Promise<string> {
   return new Promise((resolve, reject) => {
     const [programa, ...args] = base;
     const p = spawn(programa, [...args, sub], { stdio: ["pipe", "pipe", "pipe"] });

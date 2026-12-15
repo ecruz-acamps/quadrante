@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { configurarHaAction, desativarHaAction, type EstadoConfigHa } from "./actionsHa";
+import { alternarServidorAction, configurarHaAction, desativarHaAction, type EstadoConfigHa } from "./actionsHa";
 import type { InfoHa } from "@/lib/haConfig";
 import type { ResumoHa } from "@/lib/haEstado";
 
@@ -19,6 +19,8 @@ export default function AltaDisponibilidade({
   const [copiado, setCopiado] = useState(false);
   const [desativando, iniciarDesativar] = useTransition();
   const [msgDesativar, setMsgDesativar] = useState<EstadoConfigHa | null>(null);
+  const [alternando, iniciarAlternar] = useTransition();
+  const [msgAlternar, setMsgAlternar] = useState<EstadoConfigHa | null>(null);
   const [editando, setEditando] = useState(!info?.papel);
   const enviado = (k: string) => estado?.valores?.[k];
   const papelInicial = enviado("papel") ?? info?.papel ?? "";
@@ -33,6 +35,9 @@ export default function AltaDisponibilidade({
       </div>
     );
   }
+
+  // o botão só aparece útil com a reserva respondendo e a réplica em dia (o script confere de novo)
+  const podeAlternar = Boolean(resumo && resumo.avisos.length === 0 && resumo.outro.includes(": reserva"));
 
   const copiar = async () => {
     try {
@@ -77,6 +82,32 @@ export default function AltaDisponibilidade({
           </button>
         </div>
       </div>
+
+      {info.papel === "ativo" && !editando && (
+        <div className="space-y-2">
+          <p className="font-medium text-[var(--ink)]">Alternar servidor</p>
+          <p className="text-xs text-[var(--ink-soft)]/70">
+            Passa o sistema para {info.outroNome ?? "o outro servidor"} (por exemplo, para fazer manutenção neste). O sistema fica fora do ar
+            por cerca de 1 minuto e volta no mesmo endereço; este servidor vira a reserva. Para voltar, use o mesmo botão na tela do outro.
+          </p>
+          {!podeAlternar && (
+            <p className="text-xs text-[var(--ink-soft)]/70">Disponível quando {info.outroNome ?? "o outro servidor"} estiver como reserva e a réplica em dia.</p>
+          )}
+          <button
+            type="button"
+            disabled={!podeAlternar || alternando || Boolean(msgAlternar?.ok)}
+            onClick={() => {
+              if (!window.confirm(`Passar o sistema para ${info.outroNome ?? "o outro servidor"}? Ele fica fora do ar por cerca de 1 minuto, e este servidor vira a reserva.`)) return;
+              iniciarAlternar(async () => setMsgAlternar(await alternarServidorAction()));
+            }}
+            className="rounded border border-[var(--line)] px-4 py-2 disabled:opacity-50"
+          >
+            {alternando ? "Pedindo…" : `Alternar para ${info.outroNome ?? "o outro servidor"}`}
+          </button>
+          {msgAlternar?.erro && <p className="text-[var(--signal)]">{msgAlternar.erro}</p>}
+          {msgAlternar?.ok && <p className="text-green-700">{msgAlternar.ok}</p>}
+        </div>
+      )}
 
       {info.papel && !editando ? (
         <div className="flex flex-wrap gap-3">
@@ -207,7 +238,8 @@ export default function AltaDisponibilidade({
       {msgDesativar?.ok && <p className="text-green-700">{msgDesativar.ok}</p>}
 
       <p className="pt-1 text-xs text-[var(--ink-soft)]/60">
-        Se o ativo cair, a troca é feita no terminal da reserva (lá o sistema fica parado): <code>sudo quadrante-ha promover</code>.
+        Para manutenção, use “Alternar servidor” acima. Se o ativo cair, a troca automática assume; sem ela, a troca é feita no
+        terminal da reserva (lá o sistema fica parado): <code>sudo quadrante-ha promover</code>.
       </p>
     </div>
   );
