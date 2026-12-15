@@ -83,7 +83,7 @@ passo "Preparando o banco"
 if [ "$GERAR" = 1 ] || mudou prisma/schema.prisma; then
   npx prisma generate || falhou "prisma generate falhou"
 fi
-npx prisma migrate deploy || falhou "as migrações do banco falharam"
+( for _ in 1 2 3 4 5 6; do npx prisma migrate deploy && exit 0; echo "banco ocupado, nova tentativa em 5 s"; sleep 5; done; exit 1 ) || falhou "as migrações do banco falharam"
 
 passo "Compilando a versão nova (alguns minutos; o sistema continua no ar)"
 rm -rf "$NOVO"

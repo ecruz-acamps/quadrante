@@ -24,6 +24,9 @@ aviso() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
 erro() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || erro "Rode como administrador: curl -fsSL …/install.sh | sudo bash"
+# começa numa pasta que todos alcançam: os comandos do usuário do app (npm, pm2) herdam a pasta atual, e a pasta de
+# quem rodou o sudo (p.ex. /home/fulano, fechada) faria o pm2 falhar com EACCES
+cd /
 command -v apt-get >/dev/null || erro "Este instalador é para Debian/Ubuntu (usa apt-get)."
 
 # roda um comando como o usuário do sistema, com a casa dele (npm e pm2 guardam dados lá)
@@ -110,9 +113,11 @@ fi
 etapa "6/9 · Dependências, banco e build (alguns minutos; detalhes em $LOG)"
 VERSAO=$(como_app git -C "$DIR" rev-parse HEAD)
 NAO_REINICIAR=""
+# migrações com o sistema no ar: o banco pode estar ocupado por um instante ("database is locked"); tenta de novo
+MIGRAR='( for _ in 1 2 3 4 5 6; do npx prisma migrate deploy && exit 0; echo "banco ocupado, nova tentativa em 5 s"; sleep 5; done; exit 1 )'
 if [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ] && [ -d "$DIR/node_modules" ] && [ "$RODANDO" = "$VERSAO" ]; then
   # esta versão já está compilada e no ar (p.ex. pelo botão "Atualizar o sistema"): não mexe em nada do app
-  como_app bash -c "cd '$DIR' && npx prisma migrate deploy" >> "$LOG" 2>&1 || erro "As migrações do banco falharam. O registro está em $LOG"
+  como_app bash -c "cd '$DIR' && $MIGRAR" >> "$LOG" 2>&1 || erro "As migrações do banco falharam. O registro está em $LOG"
   NAO_REINICIAR=1
   verde "✓ versão ${VERSAO:0:7} já compilada e no ar: nada a refazer (o sistema seguiu funcionando)"
 elif [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ]; then
@@ -122,7 +127,7 @@ elif [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ]; then
   PASSOS="true"
   if [ ! -d "$DIR/node_modules" ] || mudou package-lock.json; then PASSOS="npm ci --no-audit --no-fund && npx prisma generate"
   elif mudou prisma/schema.prisma; then PASSOS="npx prisma generate"; fi
-  if ! como_app bash -c "cd '$DIR' && $PASSOS && npx prisma migrate deploy && rm -rf .next-novo && QUADRANTE_DIST_DIR=.next-novo npm run build" >> "$LOG" 2>&1 \
+  if ! como_app bash -c "cd '$DIR' && $PASSOS && $MIGRAR && rm -rf .next-novo && { QUADRANTE_DIST_DIR=.next-novo npm run build || QUADRANTE_DIST_DIR=.next-novo npm run build; }" >> "$LOG" 2>&1 \
       || ! { como_app git -C "$DIR" checkout -q -- tsconfig.json tsconfig.atualizacao.json 2>/dev/null; [ -s "$DIR/.next-novo/BUILD_ID" ]; }; then
     rm -rf "$DIR/.next-novo"
     tail -n 40 "$LOG"
@@ -134,12 +139,13 @@ elif [ -n "$ATUALIZANDO" ] && [ -s "$DIR/.next/BUILD_ID" ]; then
   verde "✓ versão ${VERSAO:0:7} compilada ao lado e trocada (a anterior ficou em .next-antigo)"
 else
   # instalação nova
-  if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && npm run build && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
+  if ! como_app bash -c "cd '$DIR' && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && { npm run build || npm run build; } && git rev-parse HEAD > .next/QUADRANTE_VERSAO" >> "$LOG" 2>&1; then
     tail -n 40 "$LOG"
     erro "Falha ao preparar o sistema. O registro completo está em $LOG"
   fi
   verde "✓ dependências, banco e build prontos"
 fi
+# (o build é tentado duas vezes: o Next às vezes para na primeira com um aviso e segue na segunda)
 # liga (ou recarrega) o sistema no pm2; se nada mudou e ele já está no ar, deixa como está
 iniciar_app() {
   if [ -n "$NAO_REINICIAR" ] && como_app pm2 describe quadrante >/dev/null 2>&1; then return 0; fi
