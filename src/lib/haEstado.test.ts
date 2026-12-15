@@ -28,6 +28,15 @@ test("reserva não alcançada: réplica parada", () => {
   assert.equal(r.outro, "Servidor 2: não alcançado");
 });
 
+test("testemunha: votos no ar e avisos", () => {
+  assert.equal(resumirEstadoHa(base, agora).testemunha, null);
+  const ok = resumirEstadoHa({ ...base, testemunha: { votosNoAr: 3, votosTotal: 3 } }, agora);
+  assert.equal(ok.testemunha, "Troca automática pela testemunha: 3 de 3 votos no ar");
+  assert.deepEqual(ok.avisos, []);
+  assert.match(resumirEstadoHa({ ...base, testemunha: { votosNoAr: 2, votosTotal: 3 } }, agora).avisos.join(" "), /sem folga/);
+  assert.match(resumirEstadoHa({ ...base, testemunha: { votosNoAr: 1, votosTotal: 3 } }, agora).avisos.join(" "), /Sem maioria/);
+});
+
 test("sinal velho, versões diferentes e vigia parado", () => {
   const r = resumirEstadoHa({ ...base, sinalOutroSeg: 900, versaoOutro: "1111111999", atualizadoEm: "2026-12-14T19:50:00Z" }, agora);
   assert.equal(r.avisos.length, 3);

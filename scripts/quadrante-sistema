@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# =====================================================================================================================
+#  quadrante-sistema — instala os componentes do servidor (o que roda como root) na versão que o app acabou de baixar.
+#  Roda como root; o app (usuário `quadrante`) o chama por sudo ao fim de cada "Atualizar o sistema" (scripts/atualizar.sh),
+#  e o quadrante-ha o chama na reserva depois de ela se atualizar.
+#
+#    quadrante-sistema componentes     lê do stdin o commit (40 caracteres hex) e instala os componentes dele
+#
+#  Segurança: a pasta do app pertence ao usuário do app. Se este auxiliar instalasse dali, quem controlasse o app
+#  viraria root. Por isso ele usa uma cópia do código SÓ do root (/var/lib/quadrante-componentes), baixada do
+#  repositório oficial (endereço gravado pelo install.sh em /etc/quadrante/repositorio), e só aceita um commit que
+#  esteja publicado lá.
+# =====================================================================================================================
+set -uo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+
+COPIA=/var/lib/quadrante-componentes
+REPO_ARQ=/etc/quadrante/repositorio
+LOG=/var/log/quadrante/componentes.log
+
+falha() { echo "quadrante-sistema: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || falha "precisa rodar como root"
+[ $# -eq 1 ] && [ "$1" = componentes ] || { echo "uso: quadrante-sistema componentes   (commit pelo stdin)" >&2; exit 2; }
+
+IFS= read -r COMMIT || true
+[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || falha "commit inválido"
+
+mkdir -p "$(dirname "$LOG")"
+exec 8>/run/quadrante-sistema.trava
+flock -w 600 8 || falha "outra instalação de componentes está em andamento"
+
+REPO=$(cat "$REPO_ARQ" 2>/dev/null || echo "https://github.com/ecruz-acamps/quadrante.git")
+[[ "$REPO" =~ ^https://[A-Za-z0-9./_-]+$ ]] || falha "endereço do repositório inválido em $REPO_ARQ"
+
+INICIO=$(wc -l < "$LOG" 2>/dev/null || echo 0)
+(
+  echo "== $(date '+%Y-%m-%d %H:%M:%S') componentes ${COMMIT:0:7} =="
+  if [ ! -d "$COPIA/.git" ]; then
+    rm -rf "$COPIA"
+    install -d -m 700 -o root -g root "$COPIA"
+    git clone -q --no-checkout "$REPO" "$COPIA" || exit 1
+  fi
+  git -C "$COPIA" remote set-url origin "$REPO"
+  git -C "$COPIA" fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' || exit 1
+  # só um commit publicado no repositório oficial (em algum ramo de lá)
+  [ -n "$(git -C "$COPIA" branch -r --contains "$COMMIT" 2>/dev/null)" ] || { echo "commit ${COMMIT:0:7} não está publicado em $REPO"; exit 1; }
+  git -C "$COPIA" -c advice.detachedHead=false checkout -q --force "$COMMIT" || exit 1
+  git -C "$COPIA" clean -qfdx
+  bash "$COPIA/scripts/instalar-componentes.sh" "$COPIA"
+) >> "$LOG" 2>&1
+r=$?
+# o resumo (✓ / ⚠) aparece no registro da atualização, na tela
+tail -n +"$((INICIO + 1))" "$LOG" | grep -E '^(✓|⚠|componentes|commit)' || true
+exit $r

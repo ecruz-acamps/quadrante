@@ -1,0 +1,12 @@
+[Unit]
+Description=Quadrante · alta disponibilidade: guarda da chave do ativo (com a testemunha)
+Wants=network-online.target
+After=network-online.target quadrante-ha-boot.service quadrante-etcd.service
+
+[Service]
+ExecStart=/usr/local/sbin/quadrante-ha guarda
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

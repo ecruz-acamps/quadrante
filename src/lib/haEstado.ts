@@ -13,12 +13,15 @@ export type EstadoHa = {
   versao: string;
   versaoOutro: string | null;
   sinalOutroSeg: number | null;
+  // com a testemunha (terceiro voto, etcd): quantos votos este servidor alcança
+  testemunha?: { votosNoAr: number; votosTotal: number } | null;
 };
 
 export type ResumoHa = {
   este: string;
   outro: string;
   versoes: string;
+  testemunha: string | null;
   avisos: string[];
 };
 
@@ -39,10 +42,19 @@ export function resumirEstadoHa(e: EstadoHa, agoraMs: number): ResumoHa {
   if (e.versaoOutro && e.versaoOutro !== e.versao) {
     avisos.push(`Versões diferentes: ${e.outroNome} ainda está na ${curta(e.versaoOutro)} (ele se atualiza sozinho em alguns minutos).`);
   }
+  const t = e.testemunha;
+  if (t && t.votosNoAr < t.votosTotal) {
+    avisos.push(
+      t.votosNoAr * 2 > t.votosTotal
+        ? `Só ${t.votosNoAr} de ${t.votosTotal} votos no ar (a testemunha ou o outro servidor está fora): o sistema segue, mas sem folga para a troca automática.`
+        : `Sem maioria (${t.votosNoAr} de ${t.votosTotal} votos): este servidor não alcança a testemunha nem o outro. Confira a rede.`,
+    );
+  }
   return {
     este: `${e.esteNome}: ${e.papel === "ativo" ? "ATIVO (este)" : e.papel}`,
     outro: `${e.outroNome}: ${e.papelOutro ?? "não alcançado"}${sinal !== null ? ` · último sinal há ${sinal} s` : ""}`,
     versoes: `Versão: ${curta(e.versao)} aqui · ${curta(e.versaoOutro)} em ${e.outroNome}`,
+    testemunha: t ? `Troca automática pela testemunha: ${t.votosNoAr} de ${t.votosTotal} votos no ar` : null,
     avisos,
   };
 }

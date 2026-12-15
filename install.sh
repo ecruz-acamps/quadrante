@@ -154,43 +154,16 @@ if ! command -v cloudflared >/dev/null; then
     aviso "Não foi possível instalar o cloudflared agora (detalhes em $LOG). Rode este instalador de novo antes de ligar o túnel."
   fi
 fi
-install -m 755 -o root -g root "$DIR/scripts/quadrante-tunel" /usr/local/sbin/quadrante-tunel
-install -m 644 -o root -g root "$DIR/scripts/quadrante-cloudflared.service" /etc/systemd/system/quadrante-cloudflared.service
-# a regra do sudo é validada antes de valer (arquivo com ponto no nome é ignorado pelo sudo até ser renomeado)
-install -m 440 -o root -g root "$DIR/scripts/quadrante-sudoers" /etc/sudoers.d/quadrante.novo
-if visudo -cf /etc/sudoers.d/quadrante.novo >/dev/null; then
-  mv /etc/sudoers.d/quadrante.novo /etc/sudoers.d/quadrante
+# Componentes de root (auxiliar do túnel, regra do sudo, alta disponibilidade: quadrante-ha, Litestream, etcd e os
+# serviços). Depois desta instalação, cada "Atualizar o sistema" pela tela os mantém em dia sozinho
+# (scripts/quadrante-sistema), a partir do repositório abaixo.
+install -d -m 700 /etc/quadrante
+printf '%s\n' "$REPO" > /etc/quadrante/repositorio && chmod 600 /etc/quadrante/repositorio
+if QUADRANTE_LOG="$LOG" bash "$DIR/scripts/instalar-componentes.sh" "$DIR" | sed 's/^/  /'; then
+  verde "✓ componentes do servidor prontos: auxiliar do túnel, regra do sudo e alta disponibilidade (nada liga sozinho)"
 else
-  rm -f /etc/sudoers.d/quadrante.novo
-  erro "A regra do sudo do túnel é inválida; nada foi alterado em /etc/sudoers.d."
+  aviso "Alguns componentes do servidor não foram instalados (detalhes em $LOG). O sistema funciona; rode o instalador de novo depois."
 fi
-verde "✓ auxiliar do túnel e regra do sudo prontos (túnel desligado)"
-
-# Alta disponibilidade: deixa as peças instaladas (nada liga sozinho). Para usar: quadrante-ha configurar
-# (passo a passo em docs/alta-disponibilidade.md).
-LITESTREAM_VERSAO=0.3.13
-ARQ_DEB=$(dpkg --print-architecture 2>/dev/null || echo amd64)
-case "$ARQ_DEB" in
-  amd64) LITESTREAM_SHA=9b05043523c1fb1c4f9800623adf0015683da7fdd55e19b9fe5d28f63fae96b4 ;;
-  arm64) LITESTREAM_SHA=073aceebd2bbd58213aad2e05fdf4667ff4ca1140d0be6df308859798c74e8e8 ;;
-  *) LITESTREAM_SHA="" ;;
-esac
-if [ "$(litestream version 2>/dev/null)" != "v$LITESTREAM_VERSAO" ] && [ -n "$LITESTREAM_SHA" ]; then
-  DEB=$(mktemp --suffix=.deb)
-  if curl -fsSL -o "$DEB" "https://github.com/benbjohnson/litestream/releases/download/v$LITESTREAM_VERSAO/litestream-v$LITESTREAM_VERSAO-linux-$ARQ_DEB.deb" >> "$LOG" 2>&1 \
-      && echo "$LITESTREAM_SHA  $DEB" | sha256sum -c --quiet - >> "$LOG" 2>&1 \
-      && dpkg -i "$DEB" >> "$LOG" 2>&1; then
-    verde "✓ Litestream $LITESTREAM_VERSAO instalado (réplica do banco da alta disponibilidade)"
-  else
-    aviso "Não foi possível instalar o Litestream agora (detalhes em $LOG). Só é preciso para a alta disponibilidade."
-  fi
-  rm -f "$DEB"
-fi
-install -m 755 -o root -g root "$DIR/scripts/ha/quadrante-ha" /usr/local/sbin/quadrante-ha
-for u in quadrante-ha-boot.service quadrante-ha-tick.service quadrante-ha-tick.timer quadrante-litestream.service; do
-  install -m 644 -o root -g root "$DIR/scripts/ha/systemd/$u" "/etc/systemd/system/$u"
-done
-systemctl daemon-reload 2>/dev/null || true
 if [ -n "$PAPEL_HA" ]; then verde "✓ alta disponibilidade: este servidor é o $PAPEL_HA (quadrante-ha estado)"; fi
 
 FUSO=$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null || true)

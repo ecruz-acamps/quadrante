@@ -1,0 +1,20 @@
+[Unit]
+Description=Quadrante · etcd: um dos 3 votos da alta disponibilidade (quem é o ativo)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=quadrante-etcd
+Group=quadrante-etcd
+ExecStart=/usr/local/bin/etcd --config-file /etc/quadrante-etcd/etcd.yml
+# o IP da VPN pode ainda não existir no boot: tenta de novo até ele aparecer
+Restart=always
+RestartSec=10
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

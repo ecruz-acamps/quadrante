@@ -56,6 +56,7 @@ export default function AltaDisponibilidade({
           <p>{resumo.este}</p>
           <p>{resumo.outro}</p>
           <p className="text-[var(--ink-soft)]/70">{resumo.versoes}</p>
+          {resumo.testemunha && <p className="text-[var(--ink-soft)]/70">{resumo.testemunha}</p>}
           {resumo.avisos.map((a) => (
             <p key={a} role="alert" className="mt-2 rounded-lg border border-[var(--signal)]/40 bg-[var(--signal)]/10 px-3 py-2 text-[var(--signal)]">
               ⚠ {a}
