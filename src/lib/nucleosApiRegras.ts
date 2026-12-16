@@ -53,14 +53,17 @@ export type Rota =
   | { tipo: "status" }
   | { tipo: "missoes" }
   | { tipo: "numeros"; missaoId: number }
-  | { tipo: "ficha"; missaoId: number; numero: number };
+  | { tipo: "ficha"; missaoId: number; numero: number }
+  | { tipo: "migracao"; missaoId: number }
+  | { tipo: "selfieMigracao"; missaoId: number; numero: number };
 
 const inteiro = (v: string | undefined) => (/^\d{1,9}$/.test(v ?? "") ? Number(v) : NaN);
 
 // partes já decodificadas pelo Next (params do [...caminho]); null = 404, "metodo" = 405
 // GET status · GET missoes · POST missoes/<id>/numeros · POST missoes/<id>/fichas/<nº>
+// migração das fichas online criadas aqui para o app: POST missoes/<id>/migracao · GET missoes/<id>/migracao/selfies/<nº>
 export function lerRota(metodo: string, partes: string[]): Rota | null | "metodo" {
-  const [a, mId, b, num] = partes;
+  const [a, mId, b, num, c] = partes;
   let rota: Rota | null = null;
   if (partes.length === 1 && a === "status") rota = { tipo: "status" };
   else if (partes.length === 1 && a === "missoes") rota = { tipo: "missoes" };
@@ -68,9 +71,11 @@ export function lerRota(metodo: string, partes: string[]): Rota | null | "metodo
     const missaoId = inteiro(mId);
     if (partes.length === 3 && b === "numeros") rota = { tipo: "numeros", missaoId };
     else if (partes.length === 4 && b === "fichas" && inteiro(num) > 0) rota = { tipo: "ficha", missaoId, numero: inteiro(num) };
+    else if (partes.length === 3 && b === "migracao") rota = { tipo: "migracao", missaoId };
+    else if (partes.length === 5 && b === "migracao" && num === "selfies" && inteiro(c) > 0) rota = { tipo: "selfieMigracao", missaoId, numero: inteiro(c) };
   }
   if (!rota) return null;
-  const escrita = rota.tipo === "numeros" || rota.tipo === "ficha";
+  const escrita = rota.tipo === "numeros" || rota.tipo === "ficha" || rota.tipo === "migracao";
   if ((metodo === "POST") !== escrita) return "metodo";
   return rota;
 }
@@ -83,7 +88,8 @@ export type SituacaoApp = (typeof SITUACOES_APP)[number];
 export type NumeroApp = { numero: number; nucleo: string; situacao: SituacaoApp };
 export const MAX_NUMEROS = 5000;
 
-export function lerNumeros(corpo: unknown, nucleos: readonly string[]): { numeros: NumeroApp[] } | { erro: string } {
+// migrada: o app já trouxe as fichas online criadas aqui (POST migracao); libera apagar as contra-senhas e os dados delas
+export function lerNumeros(corpo: unknown, nucleos: readonly string[]): { numeros: NumeroApp[]; migrada: boolean } | { erro: string } {
   const lista = (corpo as { numeros?: unknown } | null)?.numeros;
   if (!Array.isArray(lista)) return { erro: "Falta a lista de números." };
   if (lista.length > MAX_NUMEROS) return { erro: `No máximo ${MAX_NUMEROS} números por missão.` };
@@ -98,7 +104,7 @@ export function lerNumeros(corpo: unknown, nucleos: readonly string[]): { numero
     vistos.add(numero as number);
     numeros.push({ numero: numero as number, nucleo, situacao: situacao as SituacaoApp });
   }
-  return { numeros };
+  return { numeros, migrada: (corpo as { migrada?: unknown }).migrada === true };
 }
 
 export type LinhaOnline = { id: number; numero: number; nucleo: string | null; status: string };

@@ -9,7 +9,7 @@ import { NUCLEOS } from "./nucleos";
 import { alertar } from "./notificacoes";
 import { excedeuLimite } from "./rateLimit";
 import { conferirCpfPrefichas } from "./fichaOnline";
-import { numeroFicha, textoConferencia } from "./fichaOnlineRegras";
+import { FICHA_ONLINE_LIBERADA, numeroFicha, textoConferencia } from "./fichaOnlineRegras";
 import { gravarNeocampistaDaFicha } from "./fichaOnlineConfirmar";
 import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
 import {
@@ -71,10 +71,31 @@ export async function responderNucleos(req: Request, partes: string[]): Promise<
       select: { id: true, nome: true, tipo: true, ano: true, cercoSlug: true, dataInicio: true, dataFim: true, valorCampista: true, pixChave: true, contatoFinanceiro: true },
       orderBy: { id: "desc" },
     });
+    // fichas online ainda criadas aqui (com contra-senha), que o app precisa migrar antes de usar a missão
+    const daqui = await db.fichaOnline.groupBy({
+      by: ["missaoId", "status"],
+      where: { missaoId: { in: missoes.map((m) => m.id) }, contraSenha: { not: "" } },
+      _count: true,
+    });
+    const semNucleo = await db.fichaOnline.groupBy({
+      by: ["missaoId"],
+      where: { missaoId: { in: missoes.map((m) => m.id) }, contraSenha: { not: "" }, nucleo: null, status: { not: "CONFIRMADA" } },
+      _count: true,
+    });
+    const fichasDaqui = (id: number) => {
+      const g = daqui.filter((x) => x.missaoId === id);
+      const total = g.reduce((n, x) => n + x._count, 0);
+      if (!total) return null;
+      return {
+        total,
+        preenchidas: g.filter((x) => x.status !== "DISPONIVEL").reduce((n, x) => n + x._count, 0),
+        semNucleo: semNucleo.find((x) => x.missaoId === id)?._count ?? 0,
+      };
+    };
     return json({
       missoes: missoes.map((m) => ({
         id: m.id, nome: m.nome, tipo: m.tipo, ano: m.ano, slug: m.cercoSlug, dataInicio: m.dataInicio, dataFim: m.dataFim,
-        valor: m.valorCampista, pixChave: m.pixChave, contatoFinanceiro: m.contatoFinanceiro,
+        valor: m.valorCampista, pixChave: m.pixChave, contatoFinanceiro: m.contatoFinanceiro, fichasOnlineNoQuadrante: fichasDaqui(m.id),
       })),
     });
   }
@@ -83,6 +104,8 @@ export async function responderNucleos(req: Request, partes: string[]): Promise<
   if (!missao) return erro("Missão não encontrada no Quadrante.", 404);
   // freio contra uso errado da chave (ex.: um laço no app): por missão, generoso para o uso normal
   if (excedeuLimite(`nucleos:${missao.id}`, 600, 60_000)) return erro("Muitos pedidos. Aguarde um minuto.", 429);
+  if (rota.tipo === "selfieMigracao") return selfieDaMigracao(missao, rota.numero);
+  if (rota.tipo === "migracao") return exportarParaMigracao(missao);
   const corpo = await corpoJson(req);
   if (corpo === undefined) return erro("Corpo do pedido inválido.", 400);
 
@@ -101,7 +124,8 @@ type MissaoApi = { id: number; nome: string; encerradaEm: Date | null; fichaOnli
 async function receberNumeros(missao: MissaoApi, corpo: unknown) {
   const lidos = lerNumeros(corpo, NUCLEOS);
   if ("erro" in lidos) return erro(lidos.erro, 400);
-  if (!missao.fichaOnlineNoApp) {
+  const limpar = !missao.fichaOnlineNoApp && lidos.migrada;
+  if (!missao.fichaOnlineNoApp && !lidos.migrada) {
     const daqui = await db.fichaOnline.count({ where: { missaoId: missao.id, contraSenha: { not: "" } } });
     if (daqui > 0) {
       return erro(`O ${missao.nome} tem ${daqui} ficha(s) online criada(s) no Quadrante. Migre-as para o app antes de usá-lo nesta missão.`, 409);
@@ -111,6 +135,13 @@ async function receberNumeros(missao: MissaoApi, corpo: unknown) {
   const plano = planoNumeros(atuais, lidos.numeros);
   await db.$transaction(async (tx) => {
     if (!missao.fichaOnlineNoApp) await tx.missao.update({ where: { id: missao.id }, data: { fichaOnlineNoApp: true, fichaOnlinePublicada: false } });
+    if (limpar) {
+      // migradas para o app: aqui não fica contra-senha, nem os dados e a selfie de quem ainda não foi confirmado
+      const naoConfirmadas = { missaoId: missao.id, status: { not: "CONFIRMADA" } };
+      await tx.fichaOnlineSelfie.deleteMany({ where: { ficha: naoConfirmadas } });
+      await tx.fichaOnline.updateMany({ where: naoConfirmadas, data: { ...FICHA_ONLINE_LIBERADA, status: undefined } });
+      await tx.fichaOnline.updateMany({ where: { missaoId: missao.id }, data: { contraSenha: "" } });
+    }
     if (plano.apagar.length) await tx.fichaOnline.deleteMany({ where: { id: { in: plano.apagar } } });
     if (plano.criar.length) await tx.fichaOnline.createMany({ data: plano.criar.map((c) => ({ missaoId: missao.id, contraSenha: "", ...c })) });
     for (const a of plano.atualizar) await tx.fichaOnline.update({ where: { id: a.id }, data: { nucleo: a.nucleo, status: a.status } });
@@ -136,6 +167,59 @@ async function receberNumeros(missao: MissaoApi, corpo: unknown) {
   });
   if (plano.criar.length || plano.apagar.length || plano.atualizar.length) revalidarFichas();
   return json({ ok: true, liberadas, usadasNoPapel });
+}
+
+// ---------- migração das fichas online criadas aqui ----------
+// Para o app trazer a missão: fecha a ficha online daqui (ninguém mais preenche aqui) e manda tudo, sem as selfies
+// (o app pede uma a uma). Depois de gravar lá, o app sincroniza os números com "migrada", e aí as contra-senhas e
+// os dados das não confirmadas são apagados daqui.
+async function exportarParaMigracao(missao: MissaoApi) {
+  if (missao.fichaOnlineNoApp) return erro("As fichas online desta missão já estão no app.", 409);
+  // diz se estava aberta, para o app abrir lá do mesmo jeito (repetida depois de uma falha, já vem fechada)
+  const antes = await db.missao.findUniqueOrThrow({ where: { id: missao.id }, select: { fichaOnlinePublicada: true } });
+  await db.missao.update({ where: { id: missao.id }, data: { fichaOnlinePublicada: false } });
+  revalidarFichas();
+  const [fichas, desistencias] = await Promise.all([
+    db.fichaOnline.findMany({
+      where: { missaoId: missao.id, contraSenha: { not: "" } },
+      include: { selfie: { select: { fichaId: true } } },
+      orderBy: { numero: "asc" },
+    }),
+    db.desistenciaNeocampista.findMany({
+      where: { missaoId: missao.id },
+      select: { numero: true, nucleo: true, nome: true, cpf: true, celular: true, motivo: true, desistiuEm: true, desistiuPor: true },
+      orderBy: { desistiuEm: "asc" },
+    }),
+  ]);
+  // confirmada sem núcleo na ficha online: vale o núcleo escolhido na confirmação (o do neocampista)
+  const ids = fichas.filter((f) => !f.nucleo && f.neocampistaId).map((f) => f.neocampistaId!);
+  const nucleoNeo = new Map((await db.neocampista.findMany({ where: { id: { in: ids } }, select: { id: true, nucleo: true } })).map((n) => [n.id, n.nucleo]));
+  depois(() =>
+    alertar("quadrante", `📦 Fichas online do ${missao.nome} levadas para o app dos núcleos`, `${fichas.length} ficha(s). A ficha online daqui foi fechada.`),
+  );
+  return json({
+    fichas: fichas.map((f) => ({
+      numero: f.numero,
+      nucleo: f.nucleo ?? (f.neocampistaId ? (nucleoNeo.get(f.neocampistaId) ?? null) : null),
+      status: f.status,
+      contraSenha: f.contraSenha,
+      nome: f.nome, cpf: f.cpf, celular: f.celular, dados: f.dados,
+      enviadaEm: f.enviadaEm, ipEnvio: f.ipEnvio, aceiteEm: f.aceiteEm, motivoDevolucao: f.motivoDevolucao,
+      confirmadaEm: f.confirmadaEm, confirmadaPor: f.confirmadaPor,
+      temSelfie: Boolean(f.selfie),
+    })),
+    desistencias,
+    fichaOnlineAberta: antes.fichaOnlinePublicada,
+  });
+}
+
+async function selfieDaMigracao(missao: MissaoApi, numero: number) {
+  if (missao.fichaOnlineNoApp) return erro("As fichas online desta missão já estão no app.", 409);
+  const f = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId: missao.id, numero } }, include: { selfie: true } });
+  if (!f?.selfie) return erro("Sem selfie.", 404);
+  return new Response(Buffer.from(f.selfie.dados), {
+    headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+  });
 }
 
 // ---------- ficha aprovada pelo núcleo ----------

@@ -162,3 +162,54 @@ test("desistência no Quadrante depois da aprovação: o app fica sabendo na sin
   assert.equal(j.liberadas[0].desistencia.motivo, "Mudou de cidade");
   assert.equal(j.liberadas[0].desistencia.desistiuPor, "Secretaria");
 });
+
+test("migração: o app leva as fichas online criadas aqui e depois elas são limpas", async () => {
+  const neo = await db.neocampista.create({ data: { missaoId: antigaId, numero: 3, nucleo: "FLORIANOPOLIS", nome: "Bia", cpf: "39053344705", situacao: "OK" } });
+  await db.fichaOnline.createMany({
+    data: [
+      { missaoId: antigaId, numero: 2, contraSenha: "BBBBBBBB", nucleo: "ANGELINA", status: "ENVIADA", nome: "Ana", cpf: "52998224725", dados: "{}" },
+      { missaoId: antigaId, numero: 3, contraSenha: "CCCCCCCC", nucleo: null, status: "CONFIRMADA", nome: "Bia", cpf: "39053344705", dados: "{}", neocampistaId: neo.id },
+      { missaoId: antigaId, numero: 4, contraSenha: "DDDDDDDD", nucleo: null },
+    ],
+  });
+  const f2 = await db.fichaOnline.findUniqueOrThrow({ where: { missaoId_numero: { missaoId: antigaId, numero: 2 } } });
+  await db.fichaOnlineSelfie.create({ data: { fichaId: f2.id, dados: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) } });
+  await db.desistenciaNeocampista.create({ data: { missaoId: antigaId, numero: 5, nucleo: "ANGELINA", nome: "Dani", motivo: "viagem", desistiuPor: "X" } });
+  await db.missao.update({ where: { id: antigaId }, data: { fichaOnlinePublicada: true } });
+
+  const lista = await (await pedir(["missoes"])).json();
+  assert.deepEqual(lista.missoes.find((m: { id: number }) => m.id === antigaId).fichasOnlineNoQuadrante, { total: 4, preenchidas: 2, semNucleo: 1 });
+  assert.equal(lista.missoes.find((m: { id: number }) => m.id === missaoId).fichasOnlineNoQuadrante, null);
+
+  const r = await pedir(["missoes", String(antigaId), "migracao"], { metodo: "POST" });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.deepEqual(
+    j.fichas.map((f: { numero: number; nucleo: string | null; status: string; contraSenha: string; temSelfie: boolean }) => [f.numero, f.nucleo, f.status, f.contraSenha, f.temSelfie]),
+    [[1, "ANGELINA", "DISPONIVEL", "ABCDEFGH", false], [2, "ANGELINA", "ENVIADA", "BBBBBBBB", true], [3, "FLORIANOPOLIS", "CONFIRMADA", "CCCCCCCC", false], [4, null, "DISPONIVEL", "DDDDDDDD", false]],
+  );
+  assert.equal(j.desistencias[0].nome, "Dani");
+  assert.equal(j.fichaOnlineAberta, true);
+  assert.equal((await db.missao.findUniqueOrThrow({ where: { id: antigaId } })).fichaOnlinePublicada, false); // fechou a ficha daqui
+  const selfie = await pedir(["missoes", String(antigaId), "migracao", "selfies", "2"]);
+  assert.equal(selfie.headers.get("content-type"), "image/jpeg");
+  assert.equal((await selfie.arrayBuffer()).byteLength, 4);
+  assert.equal((await pedir(["missoes", String(antigaId), "migracao", "selfies", "1"])).status, 404);
+
+  const nums = numeros([[1, "ANGELINA", "DISPONIVEL"], [2, "ANGELINA", "PREENCHIDA"], [3, "FLORIANOPOLIS", "APROVADA"], [4, "ANGELINA", "DISPONIVEL"]]);
+  assert.equal((await pedir(["missoes", String(antigaId), "numeros"], { corpo: nums })).status, 409); // sem "migrada"
+  const s = await pedir(["missoes", String(antigaId), "numeros"], { corpo: { ...nums, migrada: true } });
+  assert.equal(s.status, 200);
+  assert.deepEqual((await s.json()).liberadas, []);
+  const depois = await db.fichaOnline.findMany({ where: { missaoId: antigaId }, orderBy: { numero: "asc" }, include: { selfie: true } });
+  assert.deepEqual(depois.map((f) => [f.numero, f.nucleo, f.status, f.contraSenha, f.nome, Boolean(f.selfie)]), [
+    [1, "ANGELINA", "DISPONIVEL", "", null, false],
+    [2, "ANGELINA", "ENVIADA", "", null, false],
+    [3, null, "CONFIRMADA", "", "Bia", false],
+    [4, "ANGELINA", "DISPONIVEL", "", null, false],
+  ]);
+  assert.equal((await db.missao.findUniqueOrThrow({ where: { id: antigaId } })).fichaOnlineNoApp, true);
+  // já migrada: não exporta de novo
+  assert.equal((await pedir(["missoes", String(antigaId), "migracao"], { metodo: "POST" })).status, 409);
+  assert.equal((await pedir(["missoes", String(antigaId), "migracao", "selfies", "2"])).status, 409);
+});

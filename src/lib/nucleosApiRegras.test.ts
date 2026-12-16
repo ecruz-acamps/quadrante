@@ -48,6 +48,10 @@ test("rotas: leitura com GET, recebimento com POST", () => {
   assert.equal(lerRota("POST", ["missoes", "0", "numeros"]), null);
   assert.equal(lerRota("POST", ["missoes", "3", "fichas", "-1"]), null);
   assert.equal(lerRota("POST", ["missoes", "3", "fichas", "1", "x"]), null);
+  assert.deepEqual(lerRota("POST", ["missoes", "3", "migracao"]), { tipo: "migracao", missaoId: 3 });
+  assert.deepEqual(lerRota("GET", ["missoes", "3", "migracao", "selfies", "7"]), { tipo: "selfieMigracao", missaoId: 3, numero: 7 });
+  assert.equal(lerRota("GET", ["missoes", "3", "migracao"]), "metodo");
+  assert.equal(lerRota("GET", ["missoes", "3", "migracao", "fotos", "7"]), null);
   assert.equal(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas"]), null); // rotas antigas não existem mais
   assert.equal(lerRota("GET", []), null);
 });
@@ -57,8 +61,9 @@ const NUC = ["ANGELINA", "FLORIANOPOLIS"];
 test("números: formato conferido", () => {
   assert.deepEqual(lerNumeros({ numeros: [{ numero: 1, nucleo: "ANGELINA", situacao: "DISPONIVEL" }] }, NUC), {
     numeros: [{ numero: 1, nucleo: "ANGELINA", situacao: "DISPONIVEL" }],
+    migrada: false,
   });
-  assert.deepEqual(lerNumeros({ numeros: [] }, NUC), { numeros: [] });
+  assert.deepEqual(lerNumeros({ numeros: [], migrada: true }, NUC), { numeros: [], migrada: true });
   assert.ok("erro" in lerNumeros({}, NUC));
   assert.ok("erro" in lerNumeros({ numeros: [{ numero: 0, nucleo: "ANGELINA", situacao: "DISPONIVEL" }] }, NUC));
   assert.ok("erro" in lerNumeros({ numeros: [{ numero: 1.5, nucleo: "ANGELINA", situacao: "DISPONIVEL" }] }, NUC));
