@@ -24,3 +24,25 @@ export async function desligarNucleosAction(): Promise<EstadoNucleosApp> {
   revalidatePath("/configuracoes");
   return { ok: "App dos núcleos desligado: a chave deixou de valer." };
 }
+
+// endereço público do app dos núcleos: a ficha online antiga daqui (/ficha/...) manda para lá nas missões que usam o app,
+// para os cartões impressos com o endereço do Quadrante continuarem valendo
+export async function salvarEnderecoNucleosAction(endereco: string): Promise<EstadoNucleosApp> {
+  await requireRole("SUPER");
+  const e = endereco.trim().replace(/\/+$/, "");
+  if (!e) {
+    await removeEnvValue("NUCLEOS_APP_URL");
+    revalidatePath("/configuracoes");
+    return { ok: "Endereço do app removido." };
+  }
+  let url: URL;
+  try {
+    url = new URL(e);
+  } catch {
+    return { erro: "Endereço inválido. Ex.: https://nucleos.movimentocampista.com.br" };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { erro: "O endereço precisa começar com https://" };
+  await setEnvValue("NUCLEOS_APP_URL", url.origin);
+  revalidatePath("/configuracoes");
+  return { ok: "Endereço do app salvo." };
+}

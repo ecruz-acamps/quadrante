@@ -23,9 +23,11 @@ const TOM_STATUS: Record<StatusFichaOnline, string> = {
 export default async function FichasOnlinePage({ searchParams }: { searchParams: Promise<{ status?: string; nucleo?: string; liberado?: string; apagada?: string }> }) {
   const usuario = await requireUser();
   // a conferência é de SUPER, ADMIN e secretaria; criar as fichas (contra-senhas, abrir/fechar, excluir) só do SUPER
-  const isSuper = usuario.role === "SUPER";
   const missao = await getMissaoAtiva();
   if (!missao) return <p>Nenhuma missão ativa.</p>;
+  // ficha online feita no app dos núcleos: aqui só se acompanha (números de cada núcleo) e se veem as aprovadas
+  const noApp = missao.fichaOnlineNoApp;
+  const isSuper = usuario.role === "SUPER" && !noApp;
   const { status, nucleo, liberado, apagada } = await searchParams;
   const filtroStatus = STATUS_FICHA_ONLINE.includes(status as StatusFichaOnline) ? (status as StatusFichaOnline) : undefined;
 
@@ -59,11 +61,19 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Fichas online</h1>
+          {noApp ? (
+            <p className="text-sm text-[var(--ink-soft)]/80">
+              A ficha online desta missão é feita no <strong>app dos núcleos</strong>: lá o administrador cria os números de cada núcleo e as
+              contra-senhas, e o próprio núcleo confere e aprova. Aqui aparecem os números de cada núcleo e, já confirmadas, as fichas aprovadas
+              (elas entram em Fichas como pendentes). Depois da aprovação, desistência e correção são aqui, em Fichas.
+            </p>
+          ) : (
           <p className="text-sm text-[var(--ink-soft)]/80">
             Cada nº de ficha tem a sua contra-senha. O núcleo entrega o nº e a contra-senha ao neocampista, ele preenche pelo celular e a
             secretaria (ou o admin) confere. Só o superadmin cria as fichas e as contra-senhas; depois de confirmada, a ficha aparece em
             Fichas (Neocampistas).
           </p>
+          )}
         </div>
         <span className="flex gap-2">
           {isSuper && (
@@ -167,7 +177,11 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
                     )}
                     <td className="px-4 py-2">
                       <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TOM_STATUS[st] ?? ""}`}>
-                        {papel.has(f.numero) && f.status === "DISPONIVEL" ? "Usada no papel" : (ROTULO_STATUS_FICHA[st] ?? f.status)}
+                        {papel.has(f.numero) && f.status === "DISPONIVEL"
+                          ? "Usada no papel"
+                          : noApp && f.status === "ENVIADA"
+                            ? "Com o núcleo (app)"
+                            : (ROTULO_STATUS_FICHA[st] ?? f.status)}
                       </span>
                     </td>
                     <td className="px-4 py-2">{f.nome ?? "—"}</td>
@@ -196,7 +210,7 @@ export default async function FichasOnlinePage({ searchParams }: { searchParams:
                             </form>
                           </span>
                         )
-                      ) : (
+                      ) : noApp && f.status !== "CONFIRMADA" ? null : (
                         <Link href={`/fichas/online/${f.id}`} className="btn-primary px-3 py-1 text-xs">
                           {f.status === "ENVIADA" ? "Conferir" : "Ver ficha"}
                         </Link>

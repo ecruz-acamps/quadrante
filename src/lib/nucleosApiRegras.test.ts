@@ -1,8 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  autorNoQuadrante, chaveDoCabecalho, chaveNucleosValida, lerAutor, lerRota, linkPublicoFicha, montarChaveNucleos, resumoDoNucleo, situacaoNucleo,
+  autorNoQuadrante, chaveDoCabecalho, chaveNucleosValida, conferirDados, lerAutor, lerFichaRecebida, lerNumeros, lerRota, montarChaveNucleos,
+  planoNumeros,
 } from "./nucleosApiRegras";
+
+const DADOS_OK = {
+  nome: "Ana Souza Lima", redeSocial: null, cep: null, endereco: "Rua A", numeroEndereco: "10", bairro: "Centro", cidade: "Angelina",
+  telefoneFixo: null, celular: "48999990000", email: null, nascimento: "1990-05-01", altura: null, peso: null, sexo: "FEMININO",
+  batizado: true, primeiraComunhao: false, crismado: false, casouNaIgreja: false, segundaUniao: false, pastoral: null,
+  tomaRemedio: false, medicacao: null, alergiaMedicacao: null, restricaoMedica: null, vicio: null, parenteAmigo: null, quemConvidou: null,
+  motivo: "Conhecer", camiseta: "M", rg: null, cpf: "52998224725", responsaveis: [], aceiteSaude: true, aceiteLgpd: true, aceiteImagem: true,
+  assinatura: "Ana Souza Lima", termosVersao: 2,
+};
 
 test("chave: nqk_ + 40 caracteres base64url", () => {
   const c = montarChaveNucleos(new Uint8Array(30).fill(255));
@@ -27,50 +37,85 @@ test("autor: nome obrigatório, decodificado e limpo", () => {
   assert.equal(autorNoQuadrante({ nome: "Ana", conta: null }), "Ana (app dos núcleos)");
 });
 
-test("rotas: leitura com GET, ações com POST", () => {
+test("rotas: leitura com GET, recebimento com POST", () => {
   assert.deepEqual(lerRota("GET", ["status"]), { tipo: "status" });
   assert.deepEqual(lerRota("GET", ["missoes"]), { tipo: "missoes" });
-  assert.deepEqual(lerRota("GET", ["missoes", "3", "nucleos", "ANGELINA", "fichas"]), { tipo: "fichas", missaoId: 3, nucleo: "ANGELINA" });
-  assert.deepEqual(lerRota("GET", ["missoes", "3", "nucleos", "ANGELINA", "cartoes"]), { tipo: "cartoes", missaoId: 3, nucleo: "ANGELINA" });
-  assert.deepEqual(lerRota("GET", ["missoes", "3", "nucleos", "PALHOÇA - CENTRO", "fichas", "12"]), {
-    tipo: "ficha", missaoId: 3, nucleo: "PALHOÇA - CENTRO", numero: 12,
-  });
-  assert.deepEqual(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas", "12", "selfie"]), { tipo: "selfie", missaoId: 3, nucleo: "A", numero: 12 });
-  assert.deepEqual(lerRota("POST", ["missoes", "3", "nucleos", "A", "fichas", "12", "contra-senha"]), {
-    tipo: "contraSenha", missaoId: 3, nucleo: "A", numero: 12,
-  });
-  assert.deepEqual(lerRota("POST", ["missoes", "3", "nucleos", "A", "fichas", "12", "desistencia"]), {
-    tipo: "desistencia", missaoId: 3, nucleo: "A", numero: 12,
-  });
-  assert.equal(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas", "12", "desistencia"]), "metodo");
-  assert.equal(lerRota("POST", ["missoes", "3", "nucleos", "A", "fichas"]), "metodo");
-  assert.equal(lerRota("GET", ["missoes", "x", "nucleos", "A", "fichas"]), null);
-  assert.equal(lerRota("GET", ["missoes", "0", "nucleos", "A", "fichas"]), null);
-  assert.equal(lerRota("GET", ["missoes", "3", "nucleos", " ", "fichas"]), null);
-  assert.equal(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas", "-1"]), null);
-  assert.equal(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas", "1", "outra"]), null);
-  assert.equal(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas", "1", "pdf", "x"]), null);
+  assert.deepEqual(lerRota("POST", ["missoes", "3", "numeros"]), { tipo: "numeros", missaoId: 3 });
+  assert.deepEqual(lerRota("POST", ["missoes", "3", "fichas", "12"]), { tipo: "ficha", missaoId: 3, numero: 12 });
+  assert.equal(lerRota("GET", ["missoes", "3", "numeros"]), "metodo");
+  assert.equal(lerRota("POST", ["status"]), "metodo");
+  assert.equal(lerRota("POST", ["missoes", "x", "numeros"]), null);
+  assert.equal(lerRota("POST", ["missoes", "0", "numeros"]), null);
+  assert.equal(lerRota("POST", ["missoes", "3", "fichas", "-1"]), null);
+  assert.equal(lerRota("POST", ["missoes", "3", "fichas", "1", "x"]), null);
+  assert.equal(lerRota("GET", ["missoes", "3", "nucleos", "A", "fichas"]), null); // rotas antigas não existem mais
   assert.equal(lerRota("GET", []), null);
 });
 
-test("situação como o núcleo vê", () => {
-  assert.equal(situacaoNucleo({ status: "DISPONIVEL", usadaNoPapel: false, desistiu: false }), "NAO_PREENCHIDA");
-  assert.equal(situacaoNucleo({ status: "DISPONIVEL", usadaNoPapel: false, desistiu: true }), "DESISTIU");
-  assert.equal(situacaoNucleo({ status: "DISPONIVEL", usadaNoPapel: true, desistiu: true }), "USADA_NO_PAPEL");
-  assert.equal(situacaoNucleo({ status: "ENVIADA", usadaNoPapel: false, desistiu: true }), "AGUARDANDO");
-  assert.equal(situacaoNucleo({ status: "DEVOLVIDA", usadaNoPapel: false, desistiu: false }), "DEVOLVIDA");
-  assert.equal(situacaoNucleo({ status: "CONFIRMADA", usadaNoPapel: false, desistiu: false }), "CONFIRMADA");
+const NUC = ["ANGELINA", "FLORIANOPOLIS"];
+
+test("números: formato conferido", () => {
+  assert.deepEqual(lerNumeros({ numeros: [{ numero: 1, nucleo: "ANGELINA", situacao: "DISPONIVEL" }] }, NUC), {
+    numeros: [{ numero: 1, nucleo: "ANGELINA", situacao: "DISPONIVEL" }],
+  });
+  assert.deepEqual(lerNumeros({ numeros: [] }, NUC), { numeros: [] });
+  assert.ok("erro" in lerNumeros({}, NUC));
+  assert.ok("erro" in lerNumeros({ numeros: [{ numero: 0, nucleo: "ANGELINA", situacao: "DISPONIVEL" }] }, NUC));
+  assert.ok("erro" in lerNumeros({ numeros: [{ numero: 1.5, nucleo: "ANGELINA", situacao: "DISPONIVEL" }] }, NUC));
+  assert.ok("erro" in lerNumeros({ numeros: [{ numero: 1, nucleo: "OUTRO", situacao: "DISPONIVEL" }] }, NUC));
+  assert.ok("erro" in lerNumeros({ numeros: [{ numero: 1, nucleo: "ANGELINA", situacao: "CONFIRMADA" }] }, NUC));
+  const rep = { numero: 1, nucleo: "ANGELINA", situacao: "DISPONIVEL" };
+  assert.ok("erro" in lerNumeros({ numeros: [rep, rep] }, NUC));
 });
 
-test("resumo do núcleo", () => {
-  const r = resumoDoNucleo(["NAO_PREENCHIDA", "DESISTIU", "AGUARDANDO", "DEVOLVIDA", "CONFIRMADA", "CONFIRMADA", "USADA_NO_PAPEL"], 2);
-  assert.deepEqual(r, { recebidas: 7, preenchidas: 4, aguardando: 1, devolvidas: 1, confirmadas: 2, usadasNoPapel: 1, desistencias: 2, faltam: 2 });
+test("números: plano espelha o app e nunca mexe na ficha recebida", () => {
+  const atuais = [
+    { id: 1, numero: 1, nucleo: "ANGELINA", status: "DISPONIVEL" }, // continua igual
+    { id: 2, numero: 2, nucleo: "ANGELINA", status: "DISPONIVEL" }, // foi preenchida
+    { id: 3, numero: 3, nucleo: "ANGELINA", status: "ENVIADA" }, // saiu do app (excluída)
+    { id: 4, numero: 4, nucleo: "ANGELINA", status: "CONFIRMADA" }, // recebida: intocável
+    { id: 5, numero: 5, nucleo: "ANGELINA", status: "DISPONIVEL" }, // aprovada no app, liberada aqui (desistência)
+    { id: 6, numero: 6, nucleo: "ANGELINA", status: "CONFIRMADA" }, // recebida, o app ainda não marcou o envio
+    { id: 7, numero: 7, nucleo: "ANGELINA", status: "CONFIRMADA" }, // recebida e fora da lista: fica
+  ];
+  const p = planoNumeros(atuais, [
+    { numero: 1, nucleo: "ANGELINA", situacao: "DISPONIVEL" },
+    { numero: 2, nucleo: "ANGELINA", situacao: "PREENCHIDA" },
+    { numero: 4, nucleo: "FLORIANOPOLIS", situacao: "APROVADA" },
+    { numero: 5, nucleo: "ANGELINA", situacao: "APROVADA" },
+    { numero: 6, nucleo: "ANGELINA", situacao: "PREENCHIDA" },
+    { numero: 8, nucleo: "FLORIANOPOLIS", situacao: "DISPONIVEL" },
+    { numero: 9, nucleo: "FLORIANOPOLIS", situacao: "APROVADA" }, // aprovada e sumiu daqui (ficha excluída)
+  ]);
+  assert.deepEqual(p.apagar, [3]);
+  assert.deepEqual(p.atualizar, [{ id: 2, nucleo: "ANGELINA", status: "ENVIADA" }]);
+  assert.deepEqual(p.criar, [
+    { numero: 8, nucleo: "FLORIANOPOLIS", status: "DISPONIVEL" },
+    { numero: 9, nucleo: "FLORIANOPOLIS", status: "DISPONIVEL" },
+  ]);
+  assert.deepEqual(p.liberadas, [5, 9]);
 });
 
-test("link público: túnel primeiro", () => {
-  assert.equal(linkPublicoFicha("sen-23", "quadrante.exemplo.org", "127.0.0.1:4008", null), "https://quadrante.exemplo.org/ficha/sen-23");
-  assert.equal(linkPublicoFicha("sen-23", undefined, "192.168.0.5:4008", null), "http://192.168.0.5:4008/ficha/sen-23");
-  assert.equal(linkPublicoFicha("sen-23", undefined, "q.org", "https"), "https://q.org/ficha/sen-23");
+test("ficha recebida: dados e selfie conferidos", () => {
+  assert.equal(typeof conferirDados(DADOS_OK), "object");
+  assert.equal(conferirDados({ ...DADOS_OK, cpf: "11111111111" }), "CPF inválido.");
+  assert.equal(conferirDados({ ...DADOS_OK, sexo: "X" }), "Sexo inválido.");
+  assert.equal(conferirDados({ ...DADOS_OK, aceiteLgpd: false }), "Faltam os aceites dos termos.");
+  assert.equal(conferirDados({ ...DADOS_OK, batizado: "sim" }), 'Campo "batizado" inválido.');
+  assert.equal(conferirDados(null), "Ficha sem dados.");
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+  const base = { nucleo: "ANGELINA", dados: DADOS_OK, selfie: jpeg, enviadaEm: "2026-12-16T10:00:00Z", aceiteEm: "2026-12-16T10:00:00Z", aprovadaEm: "2026-12-16T11:00:00Z" };
+  const ok = lerFichaRecebida(base, NUC);
+  assert.ok(!("erro" in ok));
+  if (!("erro" in ok)) {
+    assert.equal(ok.selfie.length, 4);
+    assert.equal(ok.aprovadaEm.toISOString(), "2026-12-16T11:00:00.000Z");
+    assert.equal(ok.ipEnvio, null);
+  }
+  assert.ok("erro" in lerFichaRecebida({ ...base, nucleo: "OUTRO" }, NUC));
+  assert.ok("erro" in lerFichaRecebida({ ...base, selfie: Buffer.from("PNG!").toString("base64") }, NUC));
+  assert.ok("erro" in lerFichaRecebida({ ...base, selfie: "A".repeat(500_000) }, NUC));
+  assert.ok("erro" in lerFichaRecebida({ ...base, aprovadaEm: "ontem" }, NUC));
 });
 
 test("PDF mostra o termo de LGPD que a pessoa aceitou", async () => {

@@ -185,7 +185,7 @@ export default async function ConfiguracoesPage({
 
       <section id="app-nucleos" className="scroll-mt-4 mt-10">
         <h2 className="font-medium text-[var(--ink)] mb-3">App dos núcleos</h2>
-        <NucleosAppConfig ligado={Boolean(process.env.NUCLEOS_API_CHAVE)} />
+        <NucleosAppConfig ligado={Boolean(process.env.NUCLEOS_API_CHAVE)} endereco={process.env.NUCLEOS_APP_URL ?? ""} />
       </section>
 
       <section id="discord" className="scroll-mt-4 mt-10">

@@ -10,6 +10,7 @@ import { alertar } from "./notificacoes";
 import { nucleoAceito } from "./nucleos";
 import { lerSelfie, podeConferirFichaOnline } from "./selfie";
 import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
+import { gravarNeocampistaDaFicha } from "./fichaOnlineConfirmar";
 import { excluirFicha } from "./actions";
 import { neocampistaDaFichaOnline, registrarDesistenciaFichaOnline } from "./desistencia";
 import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
@@ -17,7 +18,7 @@ import {
   conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, liberarNumeroOnline, novaContraSenha,
 } from "./fichaOnline";
 import {
-  dadosParaNeocampista, intervaloValido, numeroFicha, podeEditar, validarFichaOnline, type DadosFichaOnline,
+  intervaloValido, numeroFicha, podeEditar, validarFichaOnline, type DadosFichaOnline,
 } from "./fichaOnlineRegras";
 
 const texto = (formData: FormData, k: string) => String(formData.get(k) ?? "");
@@ -137,11 +138,18 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
 // a conferência (confirmar ou devolver) é do SUPER, do ADMIN e da secretaria, nas missões a que têm acesso
 const SO_SUPER = "Só o superadmin cria as fichas online e as contra-senhas.";
 const SEM_CONFERENCIA = "Seu perfil não confere fichas online.";
+// missão com a ficha online no app dos núcleos: números, contra-senhas e conferência são lá; aqui só chegam as aprovadas
+const NO_APP = "A ficha online desta missão é feita no app dos núcleos: números, contra-senhas e conferência ficam lá.";
+const ANTES_DA_APROVACAO = "Esta ficha ainda não foi aprovada pelo núcleo: antes disso, desistência e correção são no app dos núcleos.";
+async function exigirForaDoApp(missaoId: number) {
+  const m = await db.missao.findUnique({ where: { id: missaoId }, select: { fichaOnlineNoApp: true } });
+  if (m?.fichaOnlineNoApp) throw new Error(NO_APP);
+}
 
 async function fichaDaEquipe(id: number, soSuper: boolean) {
   const usuario = await requireUser();
   if (soSuper ? usuario.role !== "SUPER" : !podeConferirFichaOnline(usuario.role)) throw new Error(soSuper ? SO_SUPER : SEM_CONFERENCIA);
-  const ficha = await db.fichaOnline.findUnique({ where: { id }, include: { missao: { select: { id: true, nome: true } } } });
+  const ficha = await db.fichaOnline.findUnique({ where: { id }, include: { missao: { select: { id: true, nome: true, fichaOnlineNoApp: true } } } });
   if (!ficha) throw new Error("Ficha não encontrada.");
   await exigirMissao(usuario, ficha.missaoId);
   return { usuario, ficha };
@@ -151,6 +159,7 @@ export async function publicarFichaOnlineAction(missaoId: number, publicar: bool
   const usuario = await requireUser();
   if (usuario.role !== "SUPER") return { error: SO_SUPER };
   await exigirMissao(usuario, missaoId);
+  if (publicar) await exigirForaDoApp(missaoId);
   await db.missao.update({ where: { id: missaoId }, data: { fichaOnlinePublicada: publicar } });
   revalidatePath("/fichas/online");
   return { ok: true };
@@ -161,6 +170,7 @@ export async function gerarFichasOnlineAction(_prev: unknown, formData: FormData
   if (usuario.role !== "SUPER") return { error: SO_SUPER };
   const missaoId = Number(formData.get("missaoId"));
   await exigirMissao(usuario, missaoId);
+  if ((await db.missao.findUnique({ where: { id: missaoId }, select: { fichaOnlineNoApp: true } }))?.fichaOnlineNoApp) return { error: NO_APP };
   const de = Number(formData.get("de"));
   const ate = Number(formData.get("ate"));
   const erro = intervaloValido(de, ate);
@@ -180,6 +190,7 @@ export async function gerarFichasOnlineAction(_prev: unknown, formData: FormData
 export async function novaContraSenhaAction(formData: FormData) {
   const { ficha } = await fichaDaEquipe(Number(formData.get("id")), true);
   if (ficha.status === "CONFIRMADA") throw new Error("Ficha já confirmada.");
+  if (ficha.missao.fichaOnlineNoApp) throw new Error(NO_APP);
   await db.fichaOnline.update({ where: { id: ficha.id }, data: { contraSenha: novaContraSenha() } });
   revalidatePath("/fichas/online");
 }
@@ -187,6 +198,7 @@ export async function novaContraSenhaAction(formData: FormData) {
 export async function excluirFichaOnlineAction(formData: FormData) {
   const { ficha } = await fichaDaEquipe(Number(formData.get("id")), true);
   if (ficha.status !== "DISPONIVEL") throw new Error("Só dá para excluir número que ninguém preencheu.");
+  if (ficha.missao.fichaOnlineNoApp) throw new Error(NO_APP);
   await db.fichaOnline.delete({ where: { id: ficha.id } });
   revalidatePath("/fichas/online");
 }
@@ -194,35 +206,28 @@ export async function excluirFichaOnlineAction(formData: FormData) {
 // confirmar: a ficha vira (ou atualiza) o neocampista de mesmo número em Fichas
 export async function confirmarFichaOnlineAction(id: number, nucleoEscolhido: string) {
   const { usuario, ficha } = await fichaDaEquipe(id, false);
+  if (ficha.missao.fichaOnlineNoApp) return { error: NO_APP };
   if (ficha.status !== "ENVIADA") return { error: "Só dá para confirmar uma ficha enviada e ainda não conferida." };
   const d = lerDados(ficha.dados);
   if (!d) return { error: "Ficha sem dados." };
   const nucleo = (nucleoEscolhido || ficha.nucleo || "").trim();
   if (!nucleoAceito(nucleo, ficha.nucleo)) return { error: "Escolha o núcleo da ficha." };
-  const outra = await cpfEmOutraFicha(db, ficha.missaoId, ficha.numero, d.cpf);
-  if (outra !== null) return { error: `Este CPF já está na ficha nº ${numeroFicha(outra)}. Confira antes de confirmar.` };
-  const existente = await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId: ficha.missaoId, numero: ficha.numero } } });
-  // já existe ficha (de papel) com esse número: só atualiza se for a mesma pessoa (mesmo CPF); nunca sobrescreve outra
-  if (existente && existente.id !== ficha.neocampistaId && (existente.cpf ?? "").replace(/\D/g, "") !== d.cpf) {
-    return { error: `Já existe a ficha nº ${numeroFicha(ficha.numero)} de ${existente.nome} em Fichas (papel), com outro CPF. Confira o número antes de confirmar.` };
-  }
-  const campos = { ...dadosParaNeocampista(d), nucleo, observacao: existente?.observacao ?? "Ficha online" };
-  const neo = existente
-    ? await db.neocampista.update({ where: { id: existente.id }, data: campos })
-    : await db.neocampista.create({ data: { missaoId: ficha.missaoId, numero: ficha.numero, situacao: "PENDENTE", ...campos } });
+  const r = await gravarNeocampistaDaFicha(ficha, d, nucleo);
+  if (!r.ok) return { error: `${r.erro} Confira antes de confirmar.` };
   await db.fichaOnline.update({
     where: { id: ficha.id },
-    data: { status: "CONFIRMADA", nucleo, confirmadaEm: new Date(), confirmadaPor: usuario.nome, neocampistaId: neo.id },
+    data: { status: "CONFIRMADA", nucleo, confirmadaEm: new Date(), confirmadaPor: usuario.nome, neocampistaId: r.neocampistaId },
   });
   revalidatePath("/fichas/online");
   revalidatePath("/fichas");
   // PDF da ficha (com a selfie) no OneDrive, no mesmo padrão da ficha preenchida das fichas de papel
   after(() => enviarPdfFichaOnline(ficha.id).then(() => undefined, () => undefined));
-  return { ok: true, neocampistaId: neo.id };
+  return { ok: true, neocampistaId: r.neocampistaId };
 }
 
 export async function devolverFichaOnlineAction(id: number, motivo: string) {
   const { ficha } = await fichaDaEquipe(id, false);
+  if (ficha.missao.fichaOnlineNoApp) return { error: NO_APP };
   if (ficha.status !== "ENVIADA") return { error: "Só dá para devolver uma ficha enviada e ainda não conferida." };
   const m = motivo.trim().slice(0, 500);
   if (!m) return { error: "Escreva o que precisa ser corrigido." };
@@ -235,6 +240,7 @@ export async function devolverFichaOnlineAction(id: number, motivo: string) {
 // (regra em desistencia.ts, a mesma do app dos núcleos)
 export async function desistiuFichaOnlineAction(id: number, motivoBruto: string) {
   const { usuario, ficha } = await fichaDaEquipe(id, false);
+  if (ficha.missao.fichaOnlineNoApp && ficha.status !== "CONFIRMADA") return { error: ANTES_DA_APROVACAO };
   const r = await registrarDesistenciaFichaOnline(ficha.id, motivoBruto, usuario.nome);
   if (r.erro) return { error: r.erro };
   revalidatePath("/fichas/online");
@@ -246,6 +252,7 @@ export async function desistiuFichaOnlineAction(id: number, motivoBruto: string)
 export async function apagarPreenchimentoFichaOnlineAction(id: number) {
   const { ficha } = await fichaDaEquipe(id, false);
   if (ficha.status === "DISPONIVEL") return { error: "Esta ficha ainda não foi preenchida." };
+  if (ficha.missao.fichaOnlineNoApp && ficha.status !== "CONFIRMADA") return { error: ANTES_DA_APROVACAO };
   // já confirmada e ainda em Fichas: exclui a ficha lá também (mesma regra e permissão do Excluir de Fichas)
   const neo = await neocampistaDaFichaOnline(ficha);
   if (neo) {

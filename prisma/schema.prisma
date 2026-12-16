@@ -63,12 +63,17 @@ model Missao {
   prefichasRelatorio      String?   // JSON do relatório do último envio
   // ficha de inscrição online (/ficha/[cercoSlug]), no lugar da ficha de papel; ver src/lib/fichaOnline*.ts
   fichaOnlinePublicada Boolean @default(false)
+  // a ficha online desta missão é feita no app dos núcleos (fichas-online): o app manda os números de cada núcleo
+  // (sem contra-senha) e as fichas que o núcleo aprovou; aqui não se cria contra-senha nem se confere ficha
+  fichaOnlineNoApp     Boolean @default(false)
   fichasOnline         FichaOnline[]
 }
 
 // Ficha de inscrição online: cada nº de ficha tem uma contra-senha entregue pelo núcleo ao neocampista.
 // DISPONIVEL (ninguém preencheu) -> ENVIADA (aguarda a secretaria) -> CONFIRMADA (virou Neocampista);
 // DEVOLVIDA = a secretaria pediu correção (o neocampista edita e envia de novo).
+// Missão com fichaOnlineNoApp: as linhas espelham os números do app (contraSenha vazia, sem dados; ENVIADA = preenchida
+// e ainda não aprovada pelo núcleo) e a ficha aprovada chega pronta, já CONFIRMADA, pela API (ver nucleosApi.ts).
 model FichaOnline {
   id          Int      @id @default(autoincrement())
   missaoId    Int
