@@ -4,20 +4,10 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { apagarPreenchimentoFichaOnlineAction, desistiuFichaOnlineAction } from "@/lib/actionsFichaOnline";
 
-// Ficha preenchida (antes ou depois da conferência): "Desistiu" registra a desistência e libera o número; "Apagar o
-// preenchimento" / "Excluir a ficha" só limpa (teste, envio por engano). Nos dois casos a contra-senha continua a mesma.
-// Já confirmada e ainda em Fichas (Neocampistas): a ficha de lá é apagada junto.
-export default function DesistiuFichaOnline({
-  id,
-  numero,
-  confirmada = false,
-  emFichas = false,
-}: {
-  id: number;
-  numero: string;
-  confirmada?: boolean;
-  emFichas?: boolean;
-}) {
+// Ficha aprovada pelo núcleo: "Desistiu" registra a desistência e libera o número; "Excluir a ficha" só limpa (teste,
+// envio por engano). Nos dois casos o número volta livre no app dos núcleos, e a ficha de Fichas (Neocampistas), se
+// ainda existe, é apagada junto.
+export default function DesistiuFichaOnline({ id, numero, emFichas = false }: { id: number; numero: string; emFichas?: boolean }) {
   const [aberto, setAberto] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState("");
@@ -36,8 +26,8 @@ export default function DesistiuFichaOnline({
           className="qd-btn qd-btn-ghost text-sm text-[var(--signal)]"
           onClick={() => {
             const aviso = emFichas
-              ? `Excluir a ficha nº ${numero}? Ela é apagada também em Fichas (Neocampistas), com os arquivos no OneDrive, e a ficha online volta em branco, com a mesma contra-senha.`
-              : `Apagar tudo o que foi preenchido na ficha nº ${numero} (dados e selfie)? Ela volta em branco, com a mesma contra-senha.`;
+              ? `Excluir a ficha nº ${numero}? Ela é apagada também em Fichas (Neocampistas), com os arquivos no OneDrive, e o número volta livre no app dos núcleos.`
+              : `Apagar tudo o que foi preenchido na ficha nº ${numero} (dados e selfie)? O número volta livre no app dos núcleos.`;
             if (!confirm(aviso)) return;
             start(async () => {
               const r = await apagarPreenchimentoFichaOnlineAction(id);
@@ -46,17 +36,14 @@ export default function DesistiuFichaOnline({
             });
           }}
         >
-          {confirmada ? "Excluir a ficha" : "Apagar o preenchimento"}
+          Excluir a ficha
         </button>
       </div>
-      {confirmada && !emFichas && (
+      {emFichas ? (
+        <p className="text-xs text-[var(--ink-soft)]/80">Os dois botões apagam também a ficha em Fichas (Neocampistas).</p>
+      ) : (
         <p className="text-sm text-[var(--ink-soft)]">
-          A ficha nº {numero} já não está em Fichas (Neocampistas). Use um dos botões para liberar o número com a mesma contra-senha.
-        </p>
-      )}
-      {confirmada && emFichas && (
-        <p className="text-xs text-[var(--ink-soft)]/80">
-          Esta ficha já foi confirmada: os dois botões apagam também a ficha em Fichas (Neocampistas).
+          A ficha nº {numero} já não está em Fichas (Neocampistas). Use um dos botões para liberar o número no app dos núcleos.
         </p>
       )}
       {aberto && (
@@ -66,7 +53,7 @@ export default function DesistiuFichaOnline({
             <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} maxLength={500} className="input mt-1 w-full" />
           </label>
           <p className="text-xs text-[var(--ink-soft)]/80">
-            Os dados e a selfie desta ficha são apagados e o nº {numero} volta a ficar disponível, com a mesma contra-senha. A desistência fica
+            Os dados e a selfie desta ficha são apagados e o nº {numero} volta a ficar livre no app dos núcleos. A desistência fica
             registrada em Fichas › Desistências.
           </p>
           <button

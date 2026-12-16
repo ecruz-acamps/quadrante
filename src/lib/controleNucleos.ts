@@ -1,5 +1,5 @@
 // Controle por núcleo: quantas fichas cada núcleo recebeu x quantas já foram cadastradas no sistema.
-// Com ficha online, "recebeu" é quantas fichas online (contra-senhas) foram criadas para o núcleo; sem ela (missões
+// Com ficha online, "recebeu" é quantas fichas online foram criadas para o núcleo (no app dos núcleos); sem ela (missões
 // só com ficha de papel), é o número digitado na tela.
 import { NUCLEOS } from "./nucleos";
 

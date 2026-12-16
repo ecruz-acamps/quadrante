@@ -1,20 +1,22 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { desligarNucleosAction, gerarChaveNucleosAction, type EstadoNucleosApp } from "./actionsNucleos";
+import { desligarNucleosAction, gerarChaveNucleosAction, salvarEnderecoNucleosAction, type EstadoNucleosApp } from "./actionsNucleos";
 
-export default function NucleosAppConfig({ ligado }: { ligado: boolean }) {
+export default function NucleosAppConfig({ ligado, endereco }: { ligado: boolean; endereco: string }) {
   const [estado, setEstado] = useState<EstadoNucleosApp>(null);
   const [ocupado, iniciar] = useTransition();
   const [copiada, setCopiada] = useState(false);
+  const [url, setUrl] = useState(endereco);
 
   return (
     <div className="card p-4 space-y-3">
       <p className="text-sm text-[var(--ink-soft)]/80">
-        O <strong>app dos núcleos</strong> é um sistema à parte, com uma conta para cada pessoa do núcleo. Ele não guarda
-        fichas: pede aqui, na hora, as fichas online do núcleo de cada conta (situação, ficha completa com selfie e PDF,
-        cartões com contra-senha), troca contra-senha de quem perdeu e marca desistência, que libera o número com a mesma
-        contra-senha. Cada ação dele avisa no Discord (Mudanças no Quadrante) com o nome de quem fez.
+        O <strong>app dos núcleos</strong> é um sistema à parte, com uma conta para cada pessoa do núcleo, onde mora a
+        ficha online: lá se criam os números de cada núcleo e as contra-senhas, a pessoa preenche e o próprio núcleo
+        confere e aprova. Para cá vêm só os números de cada núcleo (Controle por núcleo e fichas de papel) e as fichas
+        aprovadas, que entram em Fichas como pendentes, com o PDF no OneDrive. Depois da aprovação, desistência e
+        correção são aqui, e o app fica sabendo.
       </p>
       <p className="text-xs text-[var(--ink-soft)]/70">
         Gere a chave e cole no app dos núcleos (arquivo .env, QUADRANTE_CHAVE). Gerar de novo troca a chave: a anterior
@@ -59,7 +61,7 @@ export default function NucleosAppConfig({ ligado }: { ligado: boolean }) {
             className="btn-link text-[var(--signal)]"
             disabled={ocupado}
             onClick={() => {
-              if (!confirm("Desligar o app dos núcleos? Ninguém dos núcleos consegue mais ver as fichas por ele.")) return;
+              if (!confirm("Desligar o app dos núcleos? Ele para de mandar números e fichas aprovadas para cá.")) return;
               iniciar(async () => setEstado(await desligarNucleosAction()));
             }}
           >
@@ -67,6 +69,21 @@ export default function NucleosAppConfig({ ligado }: { ligado: boolean }) {
           </button>
         )}
       </div>
+      <form
+        className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          iniciar(async () => setEstado(await salvarEnderecoNucleosAction(url)));
+        }}
+      >
+        <label className="text-sm">
+          Endereço do app (a ficha antiga daqui manda para lá)
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://nucleos.movimentocampista.com.br" className="input mt-1 w-80 max-w-full" />
+        </label>
+        <button className="qd-btn qd-btn-ghost text-sm" disabled={ocupado}>
+          Salvar endereço
+        </button>
+      </form>
       {estado?.erro && <p className="text-sm text-[var(--signal)]">{estado.erro}</p>}
       {estado?.ok && <p className="text-sm text-[var(--success)]">{estado.ok}</p>}
     </div>

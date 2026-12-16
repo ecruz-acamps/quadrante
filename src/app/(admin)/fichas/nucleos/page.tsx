@@ -42,9 +42,9 @@ export default async function ControleNucleosPage() {
       </div>
       {usaOnline ? (
         <p className="text-sm text-[var(--ink-soft)]/70 mb-4">
-          <strong>Online</strong> é quantas fichas online (contra-senhas) foram criadas para cada núcleo em Fichas online (um número
+          <strong>Online</strong> é quantas fichas online foram criadas para cada núcleo no app dos núcleos (um número
           online usado numa ficha de papel continua contando aqui). Em <strong>Papel</strong>, digite só as fichas de papel com número
-          novo, além das online (salva ao sair do campo). <strong>A conferir</strong> são as já preenchidas pelo neocampista e ainda não confirmadas. <strong>Cadastradas</strong> conta as
+          novo, além das online (salva ao sair do campo). <strong>A conferir</strong> são as já preenchidas pelo neocampista e ainda não aprovadas pelo núcleo. <strong>Cadastradas</strong> conta as
           fichas do núcleo em Fichas (Neocampistas); <strong>Faltam</strong> é a diferença. Vale para a missão {missao.nome}.
         </p>
       ) : (

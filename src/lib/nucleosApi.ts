@@ -1,8 +1,6 @@
-// API do app dos núcleos (/api/nucleos/v1/...): o app dos núcleos (ecruz-acamps/fichas-online) não guarda fichas e
-// pede tudo aqui, sempre de UM núcleo e UMA missão, com a chave NUCLEOS_API_CHAVE (Configurações › App dos núcleos)
-// e o nome de quem fez (X-Nucleos-Usuario), que vai para o registro de desistência e para o aviso no Discord.
-// Quem pode ver quais núcleos é decidido no app dos núcleos (contas e núcleos de cada conta); aqui a chave é do app.
-// Regras puras em nucleosApiRegras.ts.
+// API do app dos núcleos (/api/nucleos/v1/...), com a chave NUCLEOS_API_CHAVE (Configurações › App dos núcleos).
+// A ficha online mora no app (ecruz-acamps/fichas-online); aqui chegam só os números de cada núcleo e as fichas já
+// aprovadas pelo núcleo, que viram neocampista. Regras puras (rotas, formato, o que muda) em nucleosApiRegras.ts.
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -10,13 +8,12 @@ import { db } from "./db";
 import { NUCLEOS } from "./nucleos";
 import { alertar } from "./notificacoes";
 import { excedeuLimite } from "./rateLimit";
-import { lerDados, novaContraSenha } from "./fichaOnline";
-import { formatarContraSenha, numeroFicha } from "./fichaOnlineRegras";
-import { pdfDaFichaOnline } from "./fichaOnlinePdf";
-import { registrarDesistenciaFichaOnline } from "./desistencia";
+import { conferirCpfPrefichas } from "./fichaOnline";
+import { FICHA_ONLINE_LIBERADA, numeroFicha, textoConferencia } from "./fichaOnlineRegras";
+import { gravarNeocampistaDaFicha } from "./fichaOnlineConfirmar";
+import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
 import {
-  autorNoQuadrante, chaveDoCabecalho, lerAutor, lerRota, linkPublicoFicha, resumoDoNucleo, ROTULO_SITUACAO_NUCLEO, situacaoNucleo,
-  type Autor, type Rota,
+  autorNoQuadrante, chaveDoCabecalho, lerAutor, lerFichaRecebida, lerNumeros, lerRota, planoNumeros, type Autor,
 } from "./nucleosApiRegras";
 
 export const nucleosApiConfigurada = () => Boolean(process.env.NUCLEOS_API_CHAVE);
@@ -34,29 +31,28 @@ function chaveConfere(recebida: string | null): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-// missões que o app dos núcleos enxerga: ficha online aberta, ou com fichas online e ainda não encerrada
-// (depois de fechar a ficha online o núcleo ainda acompanha e marca desistência até o acampamento)
-async function missoesVisiveis() {
-  const missoes = await db.missao.findMany({
-    where: { OR: [{ fichaOnlinePublicada: true }, { encerradaEm: null, fichasOnline: { some: {} } }] },
-    select: { id: true, nome: true, tipo: true, ano: true, dataInicio: true, dataFim: true, fichaOnlinePublicada: true, cercoSlug: true },
-    orderBy: { id: "desc" },
-  });
-  return missoes;
+async function corpoJson(req: Request): Promise<unknown> {
+  try {
+    return await req.json();
+  } catch {
+    return undefined;
+  }
 }
 
-async function missaoDoPedido(missaoId: number) {
-  return (await missoesVisiveis()).find((m) => m.id === missaoId) ?? null;
+// fora de uma requisição do Next (nos testes) revalidar e "after" não existem: ignora
+function revalidarFichas() {
+  try {
+    for (const p of ["/fichas", "/fichas/online", "/fichas/nucleos", "/"]) revalidatePath(p);
+  } catch {
+    /* sem requisição */
+  }
 }
-
-function avisar(titulo: string, texto: string, missao: string, nucleo: string, autor: Autor) {
-  after(() =>
-    alertar("quadrante", titulo, texto, [
-      { name: "Missão", value: missao },
-      { name: "Núcleo", value: nucleo },
-      { name: "Por", value: `${autor.nome}${autor.conta ? ` (${autor.conta})` : ""}, app dos núcleos` },
-    ]),
-  );
+function depois(fn: () => Promise<unknown>) {
+  try {
+    after(fn);
+  } catch {
+    /* sem requisição */
+  }
 }
 
 export async function responderNucleos(req: Request, partes: string[]): Promise<Response> {
@@ -69,181 +65,217 @@ export async function responderNucleos(req: Request, partes: string[]): Promise<
   if (rota === "metodo") return erro("Método não aceito neste endereço.", 405);
   if (rota.tipo === "status") return json({ ok: true, nucleos: NUCLEOS });
   if (rota.tipo === "missoes") {
-    const missoes = await missoesVisiveis();
+    // todas as missões não encerradas, com o que a ficha pública do app mostra
+    const missoes = await db.missao.findMany({
+      where: { encerradaEm: null },
+      select: { id: true, nome: true, tipo: true, ano: true, cercoSlug: true, dataInicio: true, dataFim: true, valorCampista: true, pixChave: true, contatoFinanceiro: true },
+      orderBy: { id: "desc" },
+    });
+    // fichas online ainda criadas aqui (com contra-senha), que o app precisa migrar antes de usar a missão
+    const daqui = await db.fichaOnline.groupBy({
+      by: ["missaoId", "status"],
+      where: { missaoId: { in: missoes.map((m) => m.id) }, contraSenha: { not: "" } },
+      _count: true,
+    });
+    const semNucleo = await db.fichaOnline.groupBy({
+      by: ["missaoId"],
+      where: { missaoId: { in: missoes.map((m) => m.id) }, contraSenha: { not: "" }, nucleo: null, status: { not: "CONFIRMADA" } },
+      _count: true,
+    });
+    const fichasDaqui = (id: number) => {
+      const g = daqui.filter((x) => x.missaoId === id);
+      const total = g.reduce((n, x) => n + x._count, 0);
+      if (!total) return null;
+      return {
+        total,
+        preenchidas: g.filter((x) => x.status !== "DISPONIVEL").reduce((n, x) => n + x._count, 0),
+        semNucleo: semNucleo.find((x) => x.missaoId === id)?._count ?? 0,
+      };
+    };
     return json({
       missoes: missoes.map((m) => ({
-        id: m.id, nome: m.nome, tipo: m.tipo, ano: m.ano, dataInicio: m.dataInicio, dataFim: m.dataFim, fichaOnlineAberta: m.fichaOnlinePublicada,
+        id: m.id, nome: m.nome, tipo: m.tipo, ano: m.ano, slug: m.cercoSlug, dataInicio: m.dataInicio, dataFim: m.dataFim,
+        valor: m.valorCampista, pixChave: m.pixChave, contatoFinanceiro: m.contatoFinanceiro, fichasOnlineNoQuadrante: fichasDaqui(m.id),
       })),
     });
   }
 
-  const autor = lerAutor(req.headers.get("x-nucleos-usuario"), req.headers.get("x-nucleos-conta"));
-  if (!autor) return erro("Falta o nome de quem está fazendo o pedido (X-Nucleos-Usuario).", 400);
-  if (!(NUCLEOS as readonly string[]).includes(rota.nucleo)) return erro("Núcleo fora da lista do Quadrante.", 404);
-  const missao = await missaoDoPedido(rota.missaoId);
-  if (!missao) return erro("Missão sem ficha online para os núcleos.", 404);
-  // freio contra uso errado da chave (ex.: um laço no app): por núcleo, generoso para o uso normal
-  if (excedeuLimite(`nucleos:${rota.missaoId}:${rota.nucleo}`, 600, 60_000)) return erro("Muitos pedidos. Aguarde um minuto.", 429);
+  const missao = await db.missao.findUnique({ where: { id: rota.missaoId }, select: { id: true, nome: true, encerradaEm: true, fichaOnlineNoApp: true } });
+  if (!missao) return erro("Missão não encontrada no Quadrante.", 404);
+  // freio contra uso errado da chave (ex.: um laço no app): por missão, generoso para o uso normal
+  if (excedeuLimite(`nucleos:${missao.id}`, 600, 60_000)) return erro("Muitos pedidos. Aguarde um minuto.", 429);
+  if (rota.tipo === "selfieMigracao") return selfieDaMigracao(missao, rota.numero);
+  if (rota.tipo === "migracao") return exportarParaMigracao(missao);
+  const corpo = await corpoJson(req);
+  if (corpo === undefined) return erro("Corpo do pedido inválido.", 400);
 
-  switch (rota.tipo) {
-    case "fichas":
-      return listarFichas(missao, rota.nucleo);
-    case "cartoes":
-      return cartoes(req, missao, rota.nucleo, autor);
-    default:
-      return acaoNaFicha(req, rota, missao, autor);
-  }
+  if (rota.tipo === "numeros") return receberNumeros(missao, corpo);
+  const autor = lerAutor(req.headers.get("x-nucleos-usuario"), req.headers.get("x-nucleos-conta"));
+  if (!autor) return erro("Falta o nome de quem aprovou a ficha (X-Nucleos-Usuario).", 400);
+  return receberFicha(missao, rota.numero, corpo, autor);
 }
 
-type MissaoApi = NonNullable<Awaited<ReturnType<typeof missaoDoPedido>>>;
+type MissaoApi = { id: number; nome: string; encerradaEm: Date | null; fichaOnlineNoApp: boolean };
 
-async function listarFichas(missao: MissaoApi, nucleo: string) {
+// ---------- números de cada núcleo ----------
+// O app manda TODOS os números da missão (núcleo e se já foram preenchidos). A primeira vez marca a missão como
+// "ficha online no app": fecha a ficha online antiga daqui. Se ainda houver fichas online criadas aqui (com
+// contra-senha), recusa: elas precisam ser migradas para o app antes.
+async function receberNumeros(missao: MissaoApi, corpo: unknown) {
+  const lidos = lerNumeros(corpo, NUCLEOS);
+  if ("erro" in lidos) return erro(lidos.erro, 400);
+  const limpar = !missao.fichaOnlineNoApp && lidos.migrada;
+  if (!missao.fichaOnlineNoApp && !lidos.migrada) {
+    const daqui = await db.fichaOnline.count({ where: { missaoId: missao.id, contraSenha: { not: "" } } });
+    if (daqui > 0) {
+      return erro(`O ${missao.nome} tem ${daqui} ficha(s) online criada(s) no Quadrante. Migre-as para o app antes de usá-lo nesta missão.`, 409);
+    }
+  }
+  const atuais = await db.fichaOnline.findMany({ where: { missaoId: missao.id }, select: { id: true, numero: true, nucleo: true, status: true } });
+  const plano = planoNumeros(atuais, lidos.numeros);
+  await db.$transaction(async (tx) => {
+    if (!missao.fichaOnlineNoApp) await tx.missao.update({ where: { id: missao.id }, data: { fichaOnlineNoApp: true, fichaOnlinePublicada: false } });
+    if (limpar) {
+      // migradas para o app: aqui não fica contra-senha, nem os dados e a selfie de quem ainda não foi confirmado
+      const naoConfirmadas = { missaoId: missao.id, status: { not: "CONFIRMADA" } };
+      await tx.fichaOnlineSelfie.deleteMany({ where: { ficha: naoConfirmadas } });
+      await tx.fichaOnline.updateMany({ where: naoConfirmadas, data: { ...FICHA_ONLINE_LIBERADA, status: undefined } });
+      await tx.fichaOnline.updateMany({ where: { missaoId: missao.id }, data: { contraSenha: "" } });
+    }
+    if (plano.apagar.length) await tx.fichaOnline.deleteMany({ where: { id: { in: plano.apagar } } });
+    if (plano.criar.length) await tx.fichaOnline.createMany({ data: plano.criar.map((c) => ({ missaoId: missao.id, contraSenha: "", ...c })) });
+    for (const a of plano.atualizar) await tx.fichaOnline.update({ where: { id: a.id }, data: { nucleo: a.nucleo, status: a.status } });
+  });
+
+  // números do app (ainda não recebidos aqui) que já são ficha de papel em Fichas: o app não deixa preencher
+  const naoConfirmados = lidos.numeros.filter((n) => !atuais.some((a) => a.numero === n.numero && a.status === "CONFIRMADA")).map((n) => n.numero);
+  const usadasNoPapel = (
+    await db.neocampista.findMany({ where: { missaoId: missao.id, numero: { in: naoConfirmados } }, select: { numero: true } })
+  ).map((n) => n.numero);
+
+  // aprovadas no app e liberadas aqui: vão com a última desistência do número, se houver (sem ela, a ficha foi excluída)
+  const desistencias = plano.liberadas.length
+    ? await db.desistenciaNeocampista.findMany({
+        where: { missaoId: missao.id, numero: { in: plano.liberadas } },
+        select: { numero: true, motivo: true, desistiuEm: true, desistiuPor: true },
+        orderBy: { desistiuEm: "desc" },
+      })
+    : [];
+  const liberadas = plano.liberadas.map((numero) => {
+    const d = desistencias.find((x) => x.numero === numero);
+    return { numero, desistencia: d ? { motivo: d.motivo, desistiuEm: d.desistiuEm, desistiuPor: d.desistiuPor } : null };
+  });
+  if (plano.criar.length || plano.apagar.length || plano.atualizar.length) revalidarFichas();
+  return json({ ok: true, liberadas, usadasNoPapel });
+}
+
+// ---------- migração das fichas online criadas aqui ----------
+// Para o app trazer a missão: fecha a ficha online daqui (ninguém mais preenche aqui) e manda tudo, sem as selfies
+// (o app pede uma a uma). Depois de gravar lá, o app sincroniza os números com "migrada", e aí as contra-senhas e
+// os dados das não confirmadas são apagados daqui.
+async function exportarParaMigracao(missao: MissaoApi) {
+  if (missao.fichaOnlineNoApp) return erro("As fichas online desta missão já estão no app.", 409);
+  // diz se estava aberta, para o app abrir lá do mesmo jeito (repetida depois de uma falha, já vem fechada)
+  const antes = await db.missao.findUniqueOrThrow({ where: { id: missao.id }, select: { fichaOnlinePublicada: true } });
+  await db.missao.update({ where: { id: missao.id }, data: { fichaOnlinePublicada: false } });
+  revalidarFichas();
   const [fichas, desistencias] = await Promise.all([
     db.fichaOnline.findMany({
-      where: { missaoId: missao.id, nucleo },
-      select: {
-        id: true, numero: true, status: true, nome: true, celular: true, enviadaEm: true, confirmadaEm: true, motivoDevolucao: true,
-        neocampistaId: true, selfie: { select: { fichaId: true } },
-      },
+      where: { missaoId: missao.id, contraSenha: { not: "" } },
+      include: { selfie: { select: { fichaId: true } } },
       orderBy: { numero: "asc" },
     }),
     db.desistenciaNeocampista.findMany({
-      where: { missaoId: missao.id, nucleo },
-      select: { numero: true, nome: true, motivo: true, desistiuEm: true, desistiuPor: true },
-      orderBy: { desistiuEm: "desc" },
+      where: { missaoId: missao.id },
+      select: { numero: true, nucleo: true, nome: true, cpf: true, celular: true, motivo: true, desistiuEm: true, desistiuPor: true },
+      orderBy: { desistiuEm: "asc" },
     }),
   ]);
-  const numeros = fichas.map((f) => f.numero);
-  const papel = new Set(
-    (await db.neocampista.findMany({ where: { missaoId: missao.id, numero: { in: numeros } }, select: { id: true, numero: true } }))
-      .filter((n) => !fichas.some((f) => f.neocampistaId === n.id))
-      .map((n) => n.numero),
+  // confirmada sem núcleo na ficha online: vale o núcleo escolhido na confirmação (o do neocampista)
+  const ids = fichas.filter((f) => !f.nucleo && f.neocampistaId).map((f) => f.neocampistaId!);
+  const nucleoNeo = new Map((await db.neocampista.findMany({ where: { id: { in: ids } }, select: { id: true, nucleo: true } })).map((n) => [n.id, n.nucleo]));
+  depois(() =>
+    alertar("quadrante", `📦 Fichas online do ${missao.nome} levadas para o app dos núcleos`, `${fichas.length} ficha(s). A ficha online daqui foi fechada.`),
   );
-  const ids = fichas.map((f) => f.neocampistaId).filter((n): n is number => n !== null);
-  const neos = new Map(
-    (await db.neocampista.findMany({ where: { id: { in: ids } }, select: { id: true, pagamento: true, situacao: true } })).map((n) => [n.id, n]),
-  );
-  const desistiu = new Set(desistencias.map((d) => d.numero));
-  const linhas = fichas.map((f) => {
-    const situacao = situacaoNucleo({ status: f.status, usadaNoPapel: f.status === "DISPONIVEL" && papel.has(f.numero), desistiu: desistiu.has(f.numero) });
-    const neo = f.status === "CONFIRMADA" && f.neocampistaId ? neos.get(f.neocampistaId) : undefined;
-    return {
+  return json({
+    fichas: fichas.map((f) => ({
       numero: f.numero,
-      situacao,
-      rotulo: ROTULO_SITUACAO_NUCLEO[situacao],
-      nome: f.nome,
-      celular: f.celular,
-      enviadaEm: f.enviadaEm,
-      confirmadaEm: f.confirmadaEm,
-      motivoDevolucao: f.status === "DEVOLVIDA" ? f.motivoDevolucao : null,
+      nucleo: f.nucleo ?? (f.neocampistaId ? (nucleoNeo.get(f.neocampistaId) ?? null) : null),
+      status: f.status,
+      contraSenha: f.contraSenha,
+      nome: f.nome, cpf: f.cpf, celular: f.celular, dados: f.dados,
+      enviadaEm: f.enviadaEm, ipEnvio: f.ipEnvio, aceiteEm: f.aceiteEm, motivoDevolucao: f.motivoDevolucao,
+      confirmadaEm: f.confirmadaEm, confirmadaPor: f.confirmadaPor,
       temSelfie: Boolean(f.selfie),
-      pagamento: neo?.pagamento ?? null,
-      situacaoFicha: neo?.situacao ?? null, // situação em Fichas (PENDENTE, OK...) depois de confirmada
-    };
-  });
-  return json({
-    missao: { id: missao.id, nome: missao.nome, fichaOnlineAberta: missao.fichaOnlinePublicada },
-    nucleo,
-    resumo: resumoDoNucleo(linhas.map((l) => l.situacao), desistencias.length),
-    fichas: linhas,
+    })),
     desistencias,
+    fichaOnlineAberta: antes.fichaOnlinePublicada,
   });
 }
 
-async function cartoes(req: Request, missao: MissaoApi, nucleo: string, autor: Autor) {
-  const fichas = await db.fichaOnline.findMany({
-    where: { missaoId: missao.id, nucleo, status: { not: "CONFIRMADA" } },
-    select: { numero: true, contraSenha: true, status: true },
-    orderBy: { numero: "asc" },
-  });
-  const link = linkPublicoFicha(missao.cercoSlug, process.env.TUNEL_HOSTNAME, req.headers.get("x-forwarded-host") ?? req.headers.get("host"), req.headers.get("x-forwarded-proto"));
-  avisar(`🖨️ Cartões de contra-senha abertos para imprimir (${fichas.length})`, "", missao.nome, nucleo, autor);
-  return json({
-    missao: { id: missao.id, nome: missao.nome },
-    nucleo,
-    link,
-    cartoes: fichas.map((f) => ({ numero: f.numero, contraSenha: formatarContraSenha(f.contraSenha), preenchida: f.status !== "DISPONIVEL" })),
+async function selfieDaMigracao(missao: MissaoApi, numero: number) {
+  if (missao.fichaOnlineNoApp) return erro("As fichas online desta missão já estão no app.", 409);
+  const f = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId: missao.id, numero } }, include: { selfie: true } });
+  if (!f?.selfie) return erro("Sem selfie.", 404);
+  return new Response(Buffer.from(f.selfie.dados), {
+    headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
   });
 }
 
-async function acaoNaFicha(req: Request, rota: Extract<Rota, { numero: number }>, missao: MissaoApi, autor: Autor): Promise<Response> {
-  const ficha = await db.fichaOnline.findUnique({
-    where: { missaoId_numero: { missaoId: missao.id, numero: rota.numero } },
-    include: { selfie: { select: { atualizadaEm: true } } },
-  });
-  // ficha de outro núcleo responde igual a inexistente
-  if (!ficha || ficha.nucleo !== rota.nucleo) return erro("Ficha não encontrada neste núcleo.", 404);
-  const nome = `nº ${numeroFicha(ficha.numero)}${ficha.nome ? ` (${ficha.nome})` : ""}`;
-
-  switch (rota.tipo) {
-    case "ficha": {
-      const usadaNoPapel =
-        ficha.status === "DISPONIVEL" && Boolean(await db.neocampista.findUnique({ where: { missaoId_numero: { missaoId: missao.id, numero: ficha.numero } }, select: { id: true } }));
-      const desistiu = ficha.status === "DISPONIVEL" && Boolean(await db.desistenciaNeocampista.findFirst({ where: { missaoId: missao.id, numero: ficha.numero }, select: { id: true } }));
-      const situacao = situacaoNucleo({ status: ficha.status, usadaNoPapel, desistiu });
-      const neo = ficha.status === "CONFIRMADA" && ficha.neocampistaId
-        ? await db.neocampista.findUnique({ where: { id: ficha.neocampistaId }, select: { pagamento: true, situacao: true } })
-        : null;
-      return json({
-        numero: ficha.numero,
-        situacao,
-        rotulo: ROTULO_SITUACAO_NUCLEO[situacao],
-        contraSenha: ficha.status === "CONFIRMADA" ? null : formatarContraSenha(ficha.contraSenha),
-        dados: lerDados(ficha.dados),
-        enviadaEm: ficha.enviadaEm,
-        aceiteEm: ficha.aceiteEm,
-        motivoDevolucao: ficha.status === "DEVOLVIDA" ? ficha.motivoDevolucao : null,
-        confirmadaEm: ficha.confirmadaEm,
-        confirmadaPor: ficha.confirmadaPor,
-        temSelfie: Boolean(ficha.selfie),
-        pagamento: neo?.pagamento ?? null,
-        situacaoFicha: neo?.situacao ?? null,
-      });
-    }
-    case "selfie": {
-      const s = await db.fichaOnlineSelfie.findUnique({ where: { fichaId: ficha.id } });
-      if (!s) return erro("Sem selfie.", 404);
-      return new Response(Buffer.from(s.dados), {
-        headers: {
-          "Content-Type": "image/jpeg",
-          "Cache-Control": "private, no-store",
-          "Content-Security-Policy": "default-src 'none'",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    }
-    case "pdf": {
-      const gerado = await pdfDaFichaOnline(ficha.id);
-      if (!gerado) return erro("Ficha ainda não preenchida.", 404);
-      const nomeAscii = gerado.nome.normalize("NFD").replace(/[^\x20-\x7E]/g, "").replace(/["\\]/g, "");
-      return new Response(Buffer.from(gerado.pdf), {
-        headers: {
-          "Content-Type": "application/pdf",
-          "Cache-Control": "private, no-store",
-          "X-Content-Type-Options": "nosniff",
-          "Content-Disposition": `inline; filename="${nomeAscii}"; filename*=UTF-8''${encodeURIComponent(gerado.nome)}`,
-        },
-      });
-    }
-    case "contraSenha": {
-      if (ficha.status === "CONFIRMADA") return erro("Ficha já confirmada: a contra-senha não abre mais a ficha.", 409);
-      const contraSenha = novaContraSenha();
-      await db.fichaOnline.update({ where: { id: ficha.id }, data: { contraSenha } });
-      revalidatePath("/fichas/online");
-      avisar(`🔑 Contra-senha trocada: ficha ${nome}`, "A contra-senha anterior deixou de valer.", missao.nome, rota.nucleo, autor);
-      return json({ ok: true, numero: ficha.numero, contraSenha: formatarContraSenha(contraSenha) });
-    }
-    case "desistencia": {
-      let corpo: { motivo?: unknown } = {};
-      try {
-        corpo = ((await req.json()) as { motivo?: unknown } | null) ?? {};
-      } catch {
-        return erro("Corpo do pedido inválido.", 400);
-      }
-      const r = await registrarDesistenciaFichaOnline(ficha.id, corpo.motivo, autorNoQuadrante(autor));
-      if (r.erro) return erro(r.erro, 409);
-      avisar(`🚪 Desistência: ficha ${nome}`, `Motivo: ${String(corpo.motivo ?? "").trim().slice(0, 500)}\nO nº ficou livre com a mesma contra-senha.`, missao.nome, rota.nucleo, autor);
-      return json({ ok: true, numero: ficha.numero });
-    }
+// ---------- ficha aprovada pelo núcleo ----------
+// Vira (ou atualiza) o neocampista de mesmo número, como a confirmação da tela Fichas online; o PDF vai para o
+// OneDrive. Reenvio da mesma ficha (mesmo CPF) é aceito sem duplicar: o app tenta de novo quando não ouve a resposta.
+async function receberFicha(missao: MissaoApi, numero: number, corpo: unknown, autor: Autor) {
+  if (missao.encerradaEm) return erro("Missão já encerrada no Quadrante.", 409);
+  const f = lerFichaRecebida(corpo, NUCLEOS);
+  if ("erro" in f) return erro(f.erro, 400);
+  const d = f.dados;
+  const linha = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId: missao.id, numero } } });
+  if (linha?.status === "CONFIRMADA" && linha.cpf !== d.cpf) {
+    return erro(`O nº ${numeroFicha(numero)} já foi recebido aqui com a ficha de ${linha.nome ?? "outra pessoa"}. Confira o número.`, 409);
   }
+  const r = await gravarNeocampistaDaFicha({ missaoId: missao.id, numero, neocampistaId: linha?.neocampistaId ?? null }, d, f.nucleo);
+  if (!r.ok) return erro(r.erro, 409);
+
+  const jaRecebida = linha?.status === "CONFIRMADA";
+  const conferencia = jaRecebida && linha.prefichas ? JSON.parse(linha.prefichas) : await conferirCpfPrefichas(missao.id, d.cpf);
+  const dados = {
+    nucleo: f.nucleo,
+    status: "CONFIRMADA",
+    contraSenha: "",
+    nome: d.nome,
+    cpf: d.cpf,
+    celular: d.celular,
+    dados: JSON.stringify(d),
+    enviadaEm: f.enviadaEm,
+    aceiteEm: f.aceiteEm,
+    ipEnvio: f.ipEnvio,
+    prefichas: JSON.stringify(conferencia),
+    motivoDevolucao: null,
+    confirmadaEm: f.aprovadaEm,
+    confirmadaPor: autorNoQuadrante(autor),
+    neocampistaId: r.neocampistaId,
+  };
+  const ficha = await db.$transaction(async (tx) => {
+    const salva = await tx.fichaOnline.upsert({
+      where: { missaoId_numero: { missaoId: missao.id, numero } },
+      create: { missaoId: missao.id, numero, ...dados },
+      update: dados,
+    });
+    await tx.fichaOnlineSelfie.upsert({ where: { fichaId: salva.id }, create: { fichaId: salva.id, dados: f.selfie }, update: { dados: f.selfie } });
+    return salva;
+  });
+  revalidarFichas();
+  if (!jaRecebida) {
+    const pre = textoConferencia(conferencia, d.nome);
+    depois(async () => {
+      await enviarPdfFichaOnline(ficha.id).catch(() => undefined);
+      await alertar("quadrante", `📥 Ficha nº ${numeroFicha(numero)} aprovada pelo núcleo`, `${d.nome} entrou em Fichas (situação pendente).\n${pre.tom === "alerta" ? "⚠️ " : ""}${pre.texto}`, [
+        { name: "Missão", value: missao.nome },
+        { name: "Núcleo", value: f.nucleo },
+        { name: "Aprovada por", value: `${autor.nome}${autor.conta ? ` (${autor.conta})` : ""}, app dos núcleos` },
+      ]);
+    });
+  }
+  return json({ ok: true, numero, neocampistaId: r.neocampistaId, jaRecebida });
 }

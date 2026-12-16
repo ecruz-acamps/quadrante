@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lerSelfie, limparJpeg, podeVerSelfie, SELFIE_MAX_BYTES } from "./selfie";
+import { limparJpeg, podeVerSelfie, SELFIE_MAX_BYTES } from "./selfie";
 
 const seg = (m: number, corpo: number[]) => [0xff, m, ((corpo.length + 2) >> 8) & 0xff, (corpo.length + 2) & 0xff, ...corpo];
 const sof = (w: number, h: number) => seg(0xc0, [8, h >> 8, h & 0xff, w >> 8, w & 0xff, 1, 1, 0x11, 0]);
@@ -28,16 +28,6 @@ test("limparJpeg recusa o que não é JPEG, truncado, com sobra ou fora do taman
   assert.equal(limparJpeg(jpeg([jfif, exif, sof(5000, 800), varredura])), null); // grande demais
   assert.equal(limparJpeg(jpeg([jfif, exif, varredura])), null); // sem SOF
   assert.equal(limparJpeg(new Uint8Array(SELFIE_MAX_BYTES + 1).fill(0xff)), null);
-});
-
-test("lerSelfie: vazio, inválido e válido", async () => {
-  assert.deepEqual(await lerSelfie(null), { ok: null });
-  assert.deepEqual(await lerSelfie(""), { ok: null });
-  assert.deepEqual(await lerSelfie(new File([], "selfie.jpg")), { ok: null });
-  const ruim = await lerSelfie(new File(["não é imagem".padEnd(300, "x")], "selfie.jpg"));
-  assert.equal(ruim.ok, false);
-  const boa = await lerSelfie(new File([jpeg([jfif, exif, sof(640, 800), varredura])], "selfie.jpg"));
-  assert.equal(boa.ok, true);
 });
 
 test("só SUPER, ADMIN e secretaria veem a selfie", () => {
