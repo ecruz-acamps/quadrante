@@ -407,7 +407,8 @@ export default function FichaOnlineForm({ missao }: { missao: Missao }) {
           <p>
             <strong>Lei Geral de Proteção de Dados (LGPD).</strong> Manifesto livre, informada e inequívoca concordância com o tratamento dos
             meus dados pessoais preenchidos nesta ficha de inscrição para a finalidade específica a que ela se destina, em conformidade com a
-            Lei nº 13.709/2018.
+            Lei nº 13.709/2018. Estou ciente de que, além da secretaria do acampamento, o núcleo que me entregou esta ficha tem acesso aos
+            dados preenchidos e à selfie, para acompanhar a minha inscrição.
           </p>,
         )}
         {aceite(

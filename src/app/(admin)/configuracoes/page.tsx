@@ -10,6 +10,7 @@ import OneDriveConfig from "./OneDriveConfig";
 import EntraConfig from "./EntraConfig";
 import DiscordConfig from "./DiscordConfig";
 import PrefichasConfig from "./PrefichasConfig";
+import NucleosAppConfig from "./NucleosAppConfig";
 import FotosPrefichas from "./FotosPrefichas";
 import { missaoInicialPrefichas, prefichasConfigurada } from "@/lib/prefichas";
 import { webhookMascarado } from "@/lib/alertaDiscord";
@@ -71,6 +72,9 @@ export default async function ConfiguracoesPage({
         </a>
         <a href="#prefichas" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Pré-fichas
+        </a>
+        <a href="#app-nucleos" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
+          App dos núcleos
         </a>
         <a href="#discord" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
           Alertas (Discord)
@@ -177,6 +181,11 @@ export default async function ConfiguracoesPage({
             .findUnique({ where: { id: 1 } })
             .then((u) => (u ? { em: u.em.toISOString(), fotos: u.fotos, erro: u.erro } : null))}
         />
+      </section>
+
+      <section id="app-nucleos" className="scroll-mt-4 mt-10">
+        <h2 className="font-medium text-[var(--ink)] mb-3">App dos núcleos</h2>
+        <NucleosAppConfig ligado={Boolean(process.env.NUCLEOS_API_CHAVE)} />
       </section>
 
       <section id="discord" className="scroll-mt-4 mt-10">

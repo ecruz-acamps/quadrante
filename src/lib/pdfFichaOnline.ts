@@ -17,7 +17,16 @@ export type FichaOnlinePdf = {
   confirmadaPor: string | null;
 };
 
-// textos dos termos aceitos no formulário (src/app/ficha/[slug]/FichaOnlineForm.tsx)
+// textos dos termos aceitos no formulário (src/app/ficha/[slug]/FichaOnlineForm.tsx), na versão atual (TERMOS_VERSAO).
+// O PDF mostra o texto que a pessoa aceitou: ficha da versão 1 sai com o termo de LGPD antigo.
+const LGPD_V1 =
+  "Manifesto livre, informada e inequívoca concordância com o tratamento dos meus dados pessoais preenchidos nesta ficha de inscrição para a finalidade específica a que ela se destina, em conformidade com a Lei nº 13.709/2018.";
+const LGPD_V2_ACRESCIMO =
+  " Estou ciente de que, além da secretaria do acampamento, o núcleo que me entregou esta ficha tem acesso aos dados preenchidos e à selfie, para acompanhar a minha inscrição.";
+export function termosDaVersao(versao: number | undefined) {
+  if ((versao ?? 1) >= 2) return TERMOS;
+  return TERMOS.map(([titulo, texto]) => [titulo, texto === LGPD_V1 + LGPD_V2_ACRESCIMO ? LGPD_V1 : texto] as const);
+}
 const TERMOS = [
   [
     "Declaração de saúde",
@@ -25,7 +34,7 @@ const TERMOS = [
   ],
   [
     "Lei Geral de Proteção de Dados (LGPD)",
-    "Manifesto livre, informada e inequívoca concordância com o tratamento dos meus dados pessoais preenchidos nesta ficha de inscrição para a finalidade específica a que ela se destina, em conformidade com a Lei nº 13.709/2018.",
+    LGPD_V1 + LGPD_V2_ACRESCIMO,
   ],
   [
     "Uso de imagem",
@@ -212,7 +221,7 @@ export async function gerarPdfFichaOnline(f: FichaOnlinePdf): Promise<Uint8Array
   }
 
   secao("Termos (aceite digital)");
-  for (const [titulo, texto] of TERMOS) {
+  for (const [titulo, texto] of termosDaVersao(d.termosVersao)) {
     garantir(30);
     pagina.drawText(textoPdf(`${titulo}: aceito`), { x: MARGEM, y, size: 9, font: negrito, color: COR_TEXTO });
     y -= 12;

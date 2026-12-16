@@ -80,7 +80,12 @@ export type DadosFichaOnline = {
   aceiteLgpd: true;
   aceiteImagem: true;
   assinatura: string; // nome completo digitado como assinatura
+  termosVersao?: number; // versão dos termos aceitos (ver TERMOS_VERSAO); fichas antigas não têm = versão 1
 };
+
+// 1: termos originais. 2: o termo de LGPD diz que o núcleo que entregou a ficha vê os dados e a selfie (app dos núcleos).
+// Mudou o texto de um termo no formulário? Suba a versão e guarde o texto antigo em pdfFichaOnline.ts.
+export const TERMOS_VERSAO = 2;
 
 export const MAX_RESPONSAVEIS = 4;
 const LIMITE_TEXTO = 300;
@@ -216,7 +221,7 @@ export function validarFichaOnline(
       parenteAmigo: opcional(ler("parenteAmigo"), 500),
       quemConvidou: opcional(ler("quemConvidou")),
       motivo, camiseta, rg: opcional(ler("rg"), 30), cpf, responsaveis,
-      aceiteSaude: true, aceiteLgpd: true, aceiteImagem: true, assinatura,
+      aceiteSaude: true, aceiteLgpd: true, aceiteImagem: true, assinatura, termosVersao: TERMOS_VERSAO,
     },
   };
 }
