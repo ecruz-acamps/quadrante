@@ -30,7 +30,6 @@ const NAV = [
   ["/duplicatas-telefone", "Duplicatas por Telefone", true],
   ["/missoes", "Missões", true],
   ["/usuarios", "Usuários", true],
-  ["/gerador-fichas", "Gerador de Fichas", true],
   ["/configuracoes", "Configurações", true],
 ] as const;
 
