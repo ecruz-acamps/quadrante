@@ -1,9 +1,8 @@
-// Selfie da ficha online (obrigatória). O navegador do neocampista já reduz e converte para JPEG, mas o servidor
+// Selfie da ficha online (obrigatória). Chega do app dos núcleos já em JPEG, mas o servidor
 // NÃO confia nisso: confere a estrutura do arquivo e remove os metadados (EXIF, GPS, miniaturas, comentários).
-// No Quadrante, só SUPER, ADMIN e a secretaria (quem confere a ficha) veem a selfie (nunca o coordenador) — por isso ela não vira a
+// No Quadrante, só SUPER, ADMIN e a secretaria  veem a selfie (nunca o coordenador) — por isso ela não vira a
 // foto do servo. Fora dele, o núcleo dono da ficha também vê, pelo app dos núcleos (lib/nucleosApi.ts).
 export const SELFIE_MAX_BYTES = 300 * 1024;
-export const SELFIE_LADO = 800; // maior lado, em px, que o navegador gera
 const LADO_MIN = 32;
 const LADO_MAX = 2000;
 const SOF_ACEITOS = new Set([0xc0, 0xc1, 0xc2]); // JPEG comum (baseline/progressivo)
@@ -71,17 +70,7 @@ export function limparJpeg(buf: Uint8Array, maxBytes = SELFIE_MAX_BYTES): Uint8A
   return out;
 }
 
-export type SelfieRecebida = { ok: true; jpeg: Uint8Array<ArrayBuffer> } | { ok: false; erro: string } | { ok: null };
-
-// lê o campo "selfie" do formulário: ausente/vazio → { ok: null }
-export async function lerSelfie(valor: FormDataEntryValue | null): Promise<SelfieRecebida> {
-  if (!valor || typeof valor === "string" || valor.size === 0) return { ok: null };
-  if (valor.size > SELFIE_MAX_BYTES) return { ok: false, erro: "A selfie ficou grande demais. Tente outra foto." };
-  const jpeg = limparJpeg(new Uint8Array(await valor.arrayBuffer()));
-  return jpeg ? { ok: true, jpeg } : { ok: false, erro: "Não foi possível ler a selfie. Tire outra foto e tente de novo." };
-}
-
 export const ROLES_SELFIE = ["SUPER", "ADMIN", "SERVO_SECRETARIA"] as const;
 export const podeVerSelfie = (role: string) => (ROLES_SELFIE as readonly string[]).includes(role);
-// quem confere a ficha online (confirma ou devolve) é quem vê a selfie
+// quem mexe nas fichas online aprovadas (desistência, apagar, PDF) é quem vê a selfie
 export const podeConferirFichaOnline = podeVerSelfie;

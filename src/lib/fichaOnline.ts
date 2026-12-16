@@ -1,42 +1,10 @@
-// Ficha de inscrição online: acesso ao banco e às pré-fichas. Fica fora dos arquivos "use server" para não
+// Fichas online (aprovadas no app dos núcleos): acesso ao banco e às pré-fichas. Fica fora dos arquivos "use server" para não
 // virar action chamável pelo navegador. Regras puras em fichaOnlineRegras.ts.
-import crypto from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import { headers } from "next/headers";
 import { chamarPrefichas, prefichasParaMissao } from "./prefichas";
-import {
-  FICHA_ONLINE_LIBERADA, gerarContraSenha, normalizarContraSenha, TAMANHO_CONTRA_SENHA, type ConferenciaPrefichas, type DadosFichaOnline,
-} from "./fichaOnlineRegras";
+import { FICHA_ONLINE_LIBERADA, type ConferenciaPrefichas, type DadosFichaOnline } from "./fichaOnlineRegras";
 
 type Db = Pick<PrismaClient, "fichaOnline" | "neocampista">;
-
-// número + contra-senha → a ficha (comparação em tempo constante); null se não bate
-export async function fichaPelaContraSenha(db: Db, missaoId: number, numero: number, contraSenha: string) {
-  if (!Number.isInteger(numero) || numero < 1) return null;
-  const digitada = normalizarContraSenha(contraSenha);
-  if (digitada.length !== TAMANHO_CONTRA_SENHA) return null;
-  const ficha = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId, numero } } });
-  if (!ficha) return null;
-  const a = Buffer.from(ficha.contraSenha);
-  const b = Buffer.from(digitada);
-  return a.length === b.length && crypto.timingSafeEqual(a, b) ? ficha : null;
-}
-
-// cria as fichas de `de` até `ate` que ainda não existem, cada uma com a sua contra-senha
-export async function gerarFichasOnline(db: Db, missaoId: number, de: number, ate: number, nucleo: string | null) {
-  const existentes = new Set(
-    (await db.fichaOnline.findMany({ where: { missaoId, numero: { gte: de, lte: ate } }, select: { numero: true } })).map((f) => f.numero),
-  );
-  const novas = [];
-  for (let n = de; n <= ate; n++) {
-    if (existentes.has(n)) continue;
-    novas.push({ missaoId, numero: n, nucleo, contraSenha: gerarContraSenha((max) => crypto.randomInt(max)) });
-  }
-  if (novas.length) await db.fichaOnline.createMany({ data: novas });
-  return { criadas: novas.length, jaExistiam: existentes.size };
-}
-
-export const novaContraSenha = () => gerarContraSenha((max) => crypto.randomInt(max));
 
 // o CPF tem pré-ficha? Melhor-esforço: integração desligada ou fora do ar não impede enviar a ficha
 export async function conferirCpfPrefichas(missaoId: number, cpf: string): Promise<ConferenciaPrefichas> {
@@ -83,15 +51,7 @@ export function lerConferencia(json: string | null): ConferenciaPrefichas | null
   }
 }
 
-// endereço público da ficha online (para copiar, imprimir e mandar no WhatsApp), a partir do endereço desta requisição
-export async function linkFichaOnline(slug: string) {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const proto = h.get("x-forwarded-proto") ?? (/^(localhost|127\.|192\.168\.|10\.)/.test(host) ? "http" : "https");
-  return `${proto}://${host}/ficha/${slug}`;
-}
-
-// libera o nº da ficha online (desistência ou ficha excluída): mesma contra-senha, dados e selfie apagados.
+// libera o nº da ficha online (desistência ou ficha excluída): dados e selfie apagados, o número volta livre no app.
 // true se havia uma ficha online preenchida com esse número.
 // ficha de Fichas (Neocampistas) apagada: libera o nº dela e também a ficha online ligada a ela por id (caso o nº
 // tenha sido trocado em Fichas depois da confirmação)

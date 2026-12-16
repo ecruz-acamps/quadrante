@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { podeAcessarMissao } from "@/lib/autorizacao";
 import { db } from "@/lib/db";
-import { lerConferencia, lerDados, linkFichaOnline } from "@/lib/fichaOnline";
+import { lerConferencia, lerDados } from "@/lib/fichaOnline";
 import { numeroFicha, ROTULO_STATUS_FICHA, textoConferencia, type StatusFichaOnline } from "@/lib/fichaOnlineRegras";
-import ConferirFicha from "./ConferirFicha";
 import DesistiuFichaOnline from "./DesistiuFichaOnline";
 import PdfFichaOnline from "../../PdfFichaOnline";
 import { situacaoPdfOnline } from "@/lib/fichaOnlinePdf";
@@ -17,14 +16,17 @@ import { podeConferirFichaOnline } from "@/lib/selfie";
 export default async function FichaOnlineDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const usuario = await requireUser();
   if (!podeConferirFichaOnline(usuario.role)) notFound();
-  const { id } = await params;
+  const id = Number((await params).id);
+  if (!Number.isInteger(id) || id < 1) notFound();
   const ficha = await db.fichaOnline.findUnique({
-    where: { id: Number(id) },
+    where: { id },
     include: { missao: true, selfie: { select: { atualizadaEm: true } } },
   });
   if (!ficha || !(await podeAcessarMissao(usuario, ficha.missaoId))) notFound();
   const d = lerDados(ficha.dados);
-  // a ficha criada em Fichas (Neocampistas) na confirmação ainda existe? (pode ter sido apagada lá antes)
+  // número só espelhado do app (ainda não aprovado): os dados ficam lá, com o núcleo
+  if (!d) notFound();
+  // a ficha criada em Fichas (Neocampistas) quando chegou aprovada ainda existe? (pode ter sido apagada lá antes)
   const emFichas =
     ficha.status === "CONFIRMADA" && ficha.neocampistaId
       ? Boolean(await db.neocampista.findUnique({ where: { id: ficha.neocampistaId }, select: { id: true } }))
@@ -44,9 +46,7 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
       </div>
 
       <div className="card flex flex-wrap items-start gap-4 p-4 text-sm">
-        {ficha.status !== "DISPONIVEL" && (
-          <SelfieFicha fichaOnlineId={ficha.id} nome={ficha.nome ?? ""} versao={ficha.selfie?.atualizadaEm} />
-        )}
+        <SelfieFicha fichaOnlineId={ficha.id} nome={ficha.nome ?? ""} versao={ficha.selfie?.atualizadaEm} />
         <div className="min-w-0 flex-1 space-y-1">
           <p>
             <strong>Situação:</strong> {ROTULO_STATUS_FICHA[ficha.status as StatusFichaOnline] ?? ficha.status}
@@ -59,11 +59,6 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
             {conf.tom === "ok" ? "✓ " : "⚠ "}
             {conf.texto}
           </p>
-          {ficha.status === "DEVOLVIDA" && ficha.motivoDevolucao && (
-            <p className="text-orange-900">
-              <strong>Devolvida:</strong> {ficha.motivoDevolucao}
-            </p>
-          )}
           {emFichas && (
             <p>
               <Link href={`/fichas/${ficha.neocampistaId}`} className="btn-link">
@@ -74,32 +69,22 @@ export default async function FichaOnlineDetalhe({ params }: { params: Promise<{
         </div>
       </div>
 
-      <ConferirFicha
-        id={ficha.id}
-        status={ficha.status}
-        nome={ficha.nome ?? ""}
-        celular={ficha.celular}
-        missaoNome={ficha.missao.nome}
-        nucleo={ficha.nucleo}
-        link={await linkFichaOnline(ficha.missao.cercoSlug)}
-      />
-
-      {d && (
-        <PdfFichaOnline
-          fichaOnlineId={ficha.id}
-          situacao={ficha.status === "CONFIRMADA" && ficha.neocampistaId ? await situacaoPdfOnline(ficha.neocampistaId, ficha.numero) : null}
-        />
-      )}
-      {ficha.status !== "DISPONIVEL" && (
-        <DesistiuFichaOnline
-          id={ficha.id}
-          numero={numeroFicha(ficha.numero)}
-          confirmada={ficha.status === "CONFIRMADA"}
-          emFichas={emFichas}
-        />
+      {ficha.status === "CONFIRMADA" ? (
+        <>
+          <PdfFichaOnline
+            fichaOnlineId={ficha.id}
+            situacao={ficha.neocampistaId ? await situacaoPdfOnline(ficha.neocampistaId, ficha.numero) : null}
+          />
+          <DesistiuFichaOnline id={ficha.id} numero={numeroFicha(ficha.numero)} emFichas={emFichas} />
+        </>
+      ) : (
+        <p className="card p-4 text-sm text-[var(--ink-soft)]">
+          Ficha preenchida no Quadrante antigo e ainda não aprovada. A conferência agora é no app dos núcleos: traga as fichas desta missão
+          para o app (lá, em Missões › Trazer as fichas do Quadrante).
+        </p>
       )}
 
-      {d && <DadosFichaOnline dados={d} aceiteEm={ficha.aceiteEm} ipEnvio={ficha.ipEnvio} />}
+      <DadosFichaOnline dados={d} aceiteEm={ficha.aceiteEm} ipEnvio={ficha.ipEnvio} />
     </div>
   );
 }
