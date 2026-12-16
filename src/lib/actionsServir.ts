@@ -29,7 +29,8 @@ const texto = (formData: FormData, k: string) => String(formData.get(k) ?? "");
 export async function enviarCandidatura(_prev: unknown, formData: FormData) {
   const missaoId = Number(formData.get("missaoId"));
   if (!missaoId) return { error: "Missão não encontrada." };
-  if (excedeuLimite(`servir:envio:${await ipDoCliente()}`, 10, 10 * 60_000)) {
+  // por endereço de internet: folgado, porque muita gente se inscreve da mesma rede (Wi-Fi da igreja, 4G das operadoras)
+  if (excedeuLimite(`servir:envio:${await ipDoCliente()}`, 100, 10 * 60_000)) {
     return { error: "Muitas tentativas. Aguarde alguns minutos e tente novamente." };
   }
   const missao = await db.missao.findUnique({ where: { id: missaoId } });

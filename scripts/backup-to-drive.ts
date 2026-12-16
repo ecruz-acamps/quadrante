@@ -5,6 +5,9 @@
  *   2. compacta snapshot + .env e CRIPTOGRAFA (gpg AES256, senha BACKUP_PASSPHRASE do .env)
  *   3. envia ao OneDrive, confere o tamanho, apaga os mais antigos (RETENCAO)
  *   4. grava o marcador de sucesso lido por scripts/verificar-backup.ts
+ *   5. se o app dos núcleos estiver instalado neste servidor (/opt/quadrante-nucleos ou NUCLEOS_DIR), faz o mesmo com
+ *      o banco e o .env dele, num arquivo à parte (Backups/App dos nucleos; ver src/lib/backupNucleos.ts). Falha aqui
+ *      avisa no Discord, mas não desfaz o backup do Quadrante, que já foi.
  * Qualquer falha manda alerta no Discord (canal Backup e operação) e sai com código 1. Sem BACKUP_PASSPHRASE não envia nada.
  *
  * Uso: npx tsx scripts/backup-to-drive.ts   (agendado no cron; ver README)
@@ -19,7 +22,9 @@ import { db } from "../src/lib/db";
 import { criarSnapshot, verificarSnapshot } from "../src/lib/snapshotDb";
 import { criptografarArquivo } from "../src/lib/criptografia";
 import { oneDrive } from "../src/lib/oneDrive";
-import { pastaBackups, enviarBackup, listarBackups, excedentes } from "../src/lib/backupOneDrive";
+import { pastaBackups, enviarBackup, listarBackups, excedentes, PASTA_BACKUPS_NUCLEOS, PREFIXO_NUCLEOS } from "../src/lib/backupOneDrive";
+import { bancoDoAppDosNucleos, pastaDoAppDosNucleos } from "../src/lib/backupNucleos";
+import { PrismaClient } from "@prisma/client";
 import { notificarOperacao } from "../src/lib/notificacoes";
 
 const execFileAsync = promisify(execFile);
@@ -65,6 +70,64 @@ async function main() {
     }
     await fs.writeFile(MARCADOR, `${new Date().toISOString()} ${enviado.name}\n`);
     console.log("Backup concluído:", enviado.name);
+  } finally {
+    await fs.rm(trabalho, { recursive: true, force: true });
+  }
+
+  try {
+    await backupDoAppDosNucleos(senha);
+  } catch (err) {
+    console.error("Erro no backup do app dos núcleos:", err);
+    await notificarOperacao("Backup do app dos núcleos FALHOU", String((err as Error)?.message ?? err).slice(0, 300)).catch(() => {});
+    process.exitCode = 1;
+  }
+}
+
+// ---------- app dos núcleos ----------
+async function backupDoAppDosNucleos(senha: string) {
+  const dir = pastaDoAppDosNucleos();
+  let envTexto: string;
+  try {
+    envTexto = await fs.readFile(path.join(dir, ".env"), "utf8");
+  } catch {
+    console.log(`App dos núcleos não instalado neste servidor (${dir}): sem backup dele.`);
+    return;
+  }
+  const banco = bancoDoAppDosNucleos(dir, envTexto);
+  if (!banco) throw new Error(`O .env do app dos núcleos (${dir}) não tem DATABASE_URL de SQLite.`);
+  await fs.access(banco).catch(() => {
+    throw new Error(`Banco do app dos núcleos não encontrado: ${banco}`);
+  });
+
+  const trabalho = await fs.mkdtemp(path.join(os.tmpdir(), "qd-backup-nucleos-"));
+  try {
+    await fs.mkdir(path.join(trabalho, "prisma"));
+    const snapshot = path.join(trabalho, "prisma", "nucleos.db");
+    // cópia consistente com o app no ar (VACUUM INTO, como no Quadrante), por uma conexão só para este arquivo
+    const doApp = new PrismaClient({ datasourceUrl: `file:${banco}` });
+    try {
+      await criarSnapshot(doApp, snapshot);
+    } finally {
+      await doApp.$disconnect().catch(() => {});
+    }
+    const v = await verificarSnapshot(snapshot, "Ficha");
+    if (!v.ok) throw new Error(`Snapshot do banco do app dos núcleos reprovado: ${v.detalhe}.`);
+    await fs.writeFile(path.join(trabalho, ".env"), envTexto);
+
+    const base = `${PREFIXO_NUCLEOS}${timestamp()}`;
+    const tar = path.join(trabalho, `${base}.tar.gz`);
+    await execFileAsync("tar", ["-czf", tar, "-C", trabalho, "prisma", ".env"]);
+    const cifrado = `${tar}.gpg`;
+    await criptografarArquivo(tar, cifrado, senha);
+
+    const arquivos = oneDrive(db);
+    const pasta = await arquivos.garantirPasta(PASTA_BACKUPS_NUCLEOS);
+    const enviado = await enviarBackup(arquivos, pasta, cifrado, `${base}.tar.gz.gpg`);
+    console.log("App dos núcleos enviado ao OneDrive:", enviado.name, `(${v.pessoas} fichas no snapshot)`);
+    for (const antigo of excedentes(await listarBackups(arquivos, pasta, PREFIXO_NUCLEOS), RETENCAO)) {
+      await arquivos.apagar(antigo);
+      console.log("Removido backup antigo do app dos núcleos:", antigo.name);
+    }
   } finally {
     await fs.rm(trabalho, { recursive: true, force: true });
   }
