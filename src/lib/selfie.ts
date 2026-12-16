@@ -1,6 +1,7 @@
 // Selfie da ficha online (obrigatória). O navegador do neocampista já reduz e converte para JPEG, mas o servidor
 // NÃO confia nisso: confere a estrutura do arquivo e remove os metadados (EXIF, GPS, miniaturas, comentários).
-// Só SUPER, ADMIN e a secretaria (quem confere a ficha) veem a selfie (nunca o coordenador) — por isso ela não vira a foto do servo.
+// No Quadrante, só SUPER, ADMIN e a secretaria (quem confere a ficha) veem a selfie (nunca o coordenador) — por isso ela não vira a
+// foto do servo. Fora dele, o núcleo dono da ficha também vê, pelo app dos núcleos (lib/nucleosApi.ts).
 export const SELFIE_MAX_BYTES = 300 * 1024;
 export const SELFIE_LADO = 800; // maior lado, em px, que o navegador gera
 const LADO_MIN = 32;

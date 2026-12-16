@@ -3,7 +3,6 @@
 import { MSG_NOVO_SERVO, msgSoPadrePregador, podeEstarNoSetor, setorPermiteNovoServo } from "./novoServo";
 import { ONDE_SERVIU } from "./serviu";
 import { missoesEmAndamentoDe } from "./coordenacaoEmAndamento";
-import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -15,11 +14,11 @@ import { podeAcessarMissao, acessoRegistros, exigirMissao, exigirRegistros } fro
 import { ehSetorLideres } from "./setorLideres";
 import { nucleoAceito, NUCLEOS } from "./nucleos";
 import { erroNumeroPapel } from "./fichaOnlineRegras";
-import { liberarOnlineDoNeocampista } from "./fichaOnline";
+import { apagarFicha, registrarDesistenciaNeocampista } from "./desistencia";
 import { lerAlvoAlerta, tribosProibidasPorLideres } from "./alertasTribo";
 import { renomearComprovante, situacaoPermitida } from "./comprovante";
 import { oneDrive } from "./oneDrive";
-import { apagarArquivosDaFicha, sincronizarFicha, sincronizarMissao } from "./fichaArquivos";
+import { sincronizarFicha, sincronizarMissao } from "./fichaArquivos";
 
 // Mantém o arquivo da ficha no OneDrive em dia (nome e pasta da tribo) depois da resposta: a tela não espera
 // o OneDrive. Falhas ficam gravadas na ficha (arquivoErro) e aparecem com "Tentar de novo".
@@ -1124,70 +1123,13 @@ export async function excluirFicha(formData: FormData) {
   revalidatePath("/fichas");
 }
 
-// Apaga a ficha (alertas juntos) e manda os arquivos dela para a lixeira do OneDrive. "antes" roda na mesma transação.
-// Se a ficha veio da ficha online, o número volta a ficar livre lá, com a mesma contra-senha (ver liberarNumeroOnline).
-async function apagarFicha(id: number, antes?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
-  const arquivos = await db.fichaArquivo.findMany({ where: { neocampistaId: id } });
-  const ficha = await db.neocampista.findUnique({
-    where: { id },
-    select: { missaoId: true, numero: true, comprovanteDriveId: true, comprovanteItemId: true },
-  });
-  await db.$transaction(async (tx) => {
-    if (antes) await antes(tx);
-    await tx.fichaAlerta.deleteMany({ where: { OR: [{ origemId: id }, { alvoId: id }] } });
-    await tx.neocampista.delete({ where: { id } });
-    if (ficha) await liberarOnlineDoNeocampista(tx, id, ficha.missaoId, ficha.numero);
-  });
-  revalidatePath("/fichas/online");
-  // os arquivos da ficha preenchida e as cópias da tribo vão para a lixeira do OneDrive (dá para recuperar lá)
-  if (arquivos.length || ficha?.comprovanteItemId) {
-    after(async () => {
-      if (!(await temOneDrive())) return;
-      const od = oneDrive(db);
-      await apagarArquivosDaFicha(arquivos, od).catch(() => {});
-      if (ficha?.comprovanteItemId && ficha.comprovanteDriveId) {
-        await od.apagar({ driveId: ficha.comprovanteDriveId, id: ficha.comprovanteItemId }).catch(() => {});
-      }
-    });
-  }
-}
-
 // ---------- desistência do neocampista (Fichas › Desistiu) ----------
-// A ficha é apagada (o número fica livre para quem o núcleo mandar no lugar) e a desistência fica registrada,
-// com o motivo, para o relatório aos núcleos.
+// A regra fica em desistencia.ts (a mesma da API do app dos núcleos); aqui só a permissão de quem está na tela.
 export async function marcarFichaDesistiu(fichaId: number, motivoBruto: string): Promise<{ erro?: string }> {
   const usuario = await requireUser();
   if (!Number.isSafeInteger(fichaId) || fichaId <= 0) return { erro: "Ficha inválida." };
   if (!(await acessoRegistros(usuario, ["ficha", fichaId]))) return { erro: "Sem acesso a esta ficha." };
-  const motivo = String(motivoBruto ?? "").trim().replace(/\s+/g, " ");
-  if (motivo.length < 3) return { erro: "Escreva o motivo da desistência." };
-  if (motivo.length > 500) return { erro: "O motivo pode ter no máximo 500 caracteres." };
-  const f = await db.neocampista.findUnique({
-    where: { id: fichaId },
-    select: { missaoId: true, numero: true, nucleo: true, nome: true, cpf: true, celular: true, tribo: { select: { nome: true } } },
-  });
-  if (!f) return { erro: "Ficha não encontrada (talvez já tenha sido apagada)." };
-  await apagarFicha(fichaId, (tx) =>
-    tx.desistenciaNeocampista.create({
-      data: {
-        missaoId: f.missaoId,
-        numero: f.numero,
-        nucleo: f.nucleo,
-        nome: f.nome,
-        cpf: f.cpf,
-        celular: f.celular,
-        tribo: f.tribo?.nome ?? null,
-        motivo,
-        desistiuPor: usuario.nome,
-      },
-    }),
-  );
-  revalidatePath("/fichas");
-  revalidatePath("/fichas/nucleos");
-  revalidatePath("/tribos");
-  revalidatePath("/evangelizacao");
-  revalidatePath("/");
-  return {};
+  return registrarDesistenciaNeocampista(fichaId, motivoBruto, usuario.nome);
 }
 
 export async function adicionarAlerta(formData: FormData) {

@@ -10,7 +10,8 @@ import { alertar } from "./notificacoes";
 import { nucleoAceito } from "./nucleos";
 import { lerSelfie, podeConferirFichaOnline } from "./selfie";
 import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
-import { excluirFicha, marcarFichaDesistiu } from "./actions";
+import { excluirFicha } from "./actions";
+import { neocampistaDaFichaOnline, registrarDesistenciaFichaOnline } from "./desistencia";
 import { buscarCepServicos, cepDeTexto, type ResultadoCep } from "./cep";
 import {
   conferirCpfPrefichas, cpfEmOutraFicha, fichaPelaContraSenha, gerarFichasOnline, lerDados, liberarNumeroOnline, novaContraSenha,
@@ -137,13 +138,6 @@ export async function enviarFichaOnline(_prev: unknown, formData: FormData): Pro
 const SO_SUPER = "Só o superadmin cria as fichas online e as contra-senhas.";
 const SEM_CONFERENCIA = "Seu perfil não confere fichas online.";
 
-// a ficha de Fichas (Neocampistas) criada na confirmação, se ainda existe (null se já foi apagada em Fichas)
-async function neocampistaDaFichaOnline(ficha: { status: string; neocampistaId: number | null }) {
-  if (ficha.status !== "CONFIRMADA" || !ficha.neocampistaId) return null;
-  const n = await db.neocampista.findUnique({ where: { id: ficha.neocampistaId }, select: { id: true } });
-  return n?.id ?? null;
-}
-
 async function fichaDaEquipe(id: number, soSuper: boolean) {
   const usuario = await requireUser();
   if (soSuper ? usuario.role !== "SUPER" : !podeConferirFichaOnline(usuario.role)) throw new Error(soSuper ? SO_SUPER : SEM_CONFERENCIA);
@@ -237,39 +231,13 @@ export async function devolverFichaOnlineAction(id: number, motivo: string) {
   return { ok: true };
 }
 
-// desistiu (antes ou depois da conferência): registra a desistência e libera
-// o número com a mesma contra-senha, para o núcleo entregar o mesmo cartão a quem for no lugar
+// desistiu (antes ou depois da conferência): registra a desistência e libera o número com a mesma contra-senha
+// (regra em desistencia.ts, a mesma do app dos núcleos)
 export async function desistiuFichaOnlineAction(id: number, motivoBruto: string) {
   const { usuario, ficha } = await fichaDaEquipe(id, false);
-  if (ficha.status === "DISPONIVEL") return { error: "Esta ficha ainda não foi preenchida." };
-  // já confirmada e ainda em Fichas: a desistência é a de Fichas (apaga a ficha lá e libera o nº aqui)
-  const neo = await neocampistaDaFichaOnline(ficha);
-  if (neo) {
-    const r = await marcarFichaDesistiu(neo, motivoBruto);
-    if (r.erro) return { error: r.erro };
-    revalidatePath("/fichas/online");
-    return { ok: true };
-  }
-  const motivo = String(motivoBruto ?? "").trim().replace(/\s+/g, " ");
-  if (motivo.length < 3) return { error: "Escreva o motivo da desistência." };
-  if (motivo.length > 500) return { error: "O motivo pode ter no máximo 500 caracteres." };
-  await db.$transaction(async (tx) => {
-    await tx.desistenciaNeocampista.create({
-      data: {
-        missaoId: ficha.missaoId,
-        numero: ficha.numero,
-        nucleo: ficha.nucleo ?? "—",
-        nome: ficha.nome ?? "(sem nome)",
-        cpf: ficha.cpf,
-        celular: ficha.celular,
-        motivo: `${motivo} (ficha online${ficha.status === "CONFIRMADA" ? "" : ", antes da conferência"})`,
-        desistiuPor: usuario.nome,
-      },
-    });
-    await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
-  });
+  const r = await registrarDesistenciaFichaOnline(ficha.id, motivoBruto, usuario.nome);
+  if (r.erro) return { error: r.erro };
   revalidatePath("/fichas/online");
-  revalidatePath("/fichas");
   return { ok: true };
 }
 

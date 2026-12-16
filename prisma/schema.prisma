@@ -99,7 +99,7 @@ model FichaOnline {
 }
 
 // selfie obrigatória da ficha online (JPEG limpo, até 300 KB), em tabela à parte para as listas não carregarem a
-// imagem. Só SUPER, ADMIN e secretaria veem (ver lib/selfie.ts).
+// imagem. Só SUPER, ADMIN e secretaria veem, e o núcleo dono da ficha pelo app dos núcleos (ver lib/selfie.ts).
 model FichaOnlineSelfie {
   fichaId      Int      @id
   dados        Bytes
