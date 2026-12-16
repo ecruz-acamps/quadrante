@@ -2,6 +2,15 @@ import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
 import CercoForm from "./CercoForm";
 
+// Página pública (o link vai pelo WhatsApp e muita gente abre junto): fica em cache e é refeita no máximo a cada 5 s,
+// em segundo plano, além de na hora em que alguém se inscreve ou o Cerco é aberto/fechado (revalidatePath nas ações).
+// Assim um pico de acessos não disputa o processo com as telas do painel. A ocupação na tela pode ficar uns segundos
+// atrasada; o limite de vagas é conferido de novo, de forma atômica, na inscrição (reservarHorarioCerco).
+export const revalidate = 5;
+export function generateStaticParams() {
+  return []; // nenhuma missão no build: cada uma entra no cache no primeiro acesso
+}
+
 export default async function CercoPublicoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const missao = await db.missao.findUnique({ where: { cercoSlug: slug } });
