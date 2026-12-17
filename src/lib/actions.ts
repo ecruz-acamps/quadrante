@@ -30,6 +30,17 @@ function sincronizarDepois(fichaId: number) {
     if (await temOneDrive()) await sincronizarFicha(fichaId, db, oneDrive(db));
   });
 }
+// Todas as fichas preenchidas da missão (depois do sorteio e do "Remover todos"), em segundo plano. Esquece antes as
+// pastas guardadas na memória, como o botão "Sincronizar com o OneDrive": se as pastas das cores foram apagadas ou
+// recriadas no OneDrive (comum depois de tirar todos das tribos), as cópias iriam para as pastas antigas.
+function sincronizarMissaoDepois(missaoId: number) {
+  after(async () => {
+    if (!(await temOneDrive())) return;
+    const od = oneDrive(db);
+    od.esquecerPastas();
+    await sincronizarMissao(missaoId, db, od);
+  });
+}
 import { normalizarNome } from "./nomes";
 import { FUNCOES, PAGAMENTOS, HORARIOS_CERCO, CAMISETAS } from "./constants";
 import { reservarHorarioCerco } from "./cercoReserva";
@@ -1377,9 +1388,7 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
   }
   // fichas preenchidas: cópia na pasta da cor de cada tribo (em segundo plano; pode levar alguns minutos)
   if (alocacoes.size) {
-    after(async () => {
-      if (await temOneDrive()) await sincronizarMissao(missaoId, db, oneDrive(db));
-    });
+    sincronizarMissaoDepois(missaoId);
   }
 
   revalidatePath("/tribos");
@@ -1401,9 +1410,7 @@ export async function removerTodosDasTribos(_prev: unknown, formData: FormData):
   const { count } = await db.neocampista.updateMany({ where: { missaoId, triboId: { not: null } }, data: { triboId: null } });
   // fichas preenchidas: as cópias saem das pastas das cores no OneDrive (em segundo plano; pode levar alguns minutos)
   if (count) {
-    after(async () => {
-      if (await temOneDrive()) await sincronizarMissao(missaoId, db, oneDrive(db));
-    });
+    sincronizarMissaoDepois(missaoId);
   }
   revalidatePath("/tribos");
   revalidatePath("/fichas");
