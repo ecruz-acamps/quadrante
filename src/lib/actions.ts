@@ -1241,8 +1241,10 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
   });
   if (!tribos.length) return { error: "Nenhuma tribo cadastrada para esta missão." };
 
+  // todas as fichas sem tribo, pagas ou não: as PENDENTE (pagamento a confirmar, PIX sem comprovante, ficha online
+  // recém-aprovada) também entram; a confirmação do sorteio só avisa quantas estão pendentes
   const fichasSemTribo = await db.neocampista.findMany({
-    where: { missaoId, triboId: null, situacao: "OK" },
+    where: { missaoId, triboId: null },
     orderBy: { numero: "asc" },
   });
   if (!fichasSemTribo.length) return { ok: true, alocadas: 0, pendentes: [] as string[] };
@@ -1292,8 +1294,8 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
     alturas: t.neocampistas.map((n) => n.altura).filter((x): x is number => x != null),
   }));
 
-  // médias globais de referência (todas as fichas OK da missão) para o critério de desempate
-  const todasFichas = await db.neocampista.findMany({ where: { missaoId, situacao: "OK" } });
+  // médias globais de referência (todas as fichas da missão, como no sorteio) para o critério de desempate
+  const todasFichas = await db.neocampista.findMany({ where: { missaoId } });
   const idadeGlobal = mediaLista(todasFichas.map((f) => f.idade).filter((x): x is number => x != null));
   const pesoGlobal = mediaLista(todasFichas.map((f) => f.peso).filter((x): x is number => x != null));
   const alturaGlobal = mediaLista(todasFichas.map((f) => f.altura).filter((x): x is number => x != null));

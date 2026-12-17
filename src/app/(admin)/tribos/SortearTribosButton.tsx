@@ -3,15 +3,16 @@
 import { useActionState, useState } from "react";
 import { sortearTribos } from "@/lib/actions";
 
-export default function SortearTribosButton({ missaoId, quantidade }: { missaoId: number; quantidade: number }) {
+export default function SortearTribosButton({ missaoId, quantidade, pendentes = 0 }: { missaoId: number; quantidade: number; pendentes?: number }) {
   const [state, action, pending] = useActionState(sortearTribos, null);
   const [confirmando, setConfirmando] = useState(false);
 
-  if (quantidade === 0) return null;
+  // sem fichas para sortear, o botão some; o resultado do último sorteio continua aparecendo
+  if (quantidade === 0 && !state) return null;
 
   return (
     <div className="mb-4">
-      {!confirmando ? (
+      {quantidade === 0 ? null : !confirmando ? (
         <button
           type="button"
           onClick={() => setConfirmando(true)}
@@ -26,6 +27,12 @@ export default function SortearTribosButton({ missaoId, quantidade }: { missaoId
             Distribuir as {quantidade} fichas sem tribo entre as tribos existentes? Alocações manuais não serão
             alteradas.
           </p>
+          {pendentes > 0 && (
+            <p className="text-sm text-[var(--ink-soft)]">
+              {pendentes === 1 ? "1 delas está" : `${pendentes} delas estão`} com o pagamento PENDENTE e entra{pendentes === 1 ? "" : "m"} no
+              sorteio do mesmo jeito.
+            </p>
+          )}
           <div className="flex gap-2">
             <button className="btn-primary px-4 py-2 text-sm" disabled={pending}>
               {pending ? "Sorteando..." : "Confirmar sorteio"}
