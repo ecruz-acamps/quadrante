@@ -239,6 +239,7 @@ Crie `.env` na raiz do projeto. **Nunca o envie ao git** (já está no `.gitigno
 | `PREFICHAS_URL` / `PREFICHAS_CHAVE` | opcional | Endereço do sistema de pré-fichas e a chave de integração gerada lá. Configure em **Configurações › Pré-fichas**, que testa antes de gravar. |
 | `NUCLEOS_API_CHAVE` | opcional | Chave do **app dos núcleos** (repositório `ecruz-acamps/fichas-online`), que manda para cá os números de cada núcleo e as fichas aprovadas pela API `/api/nucleos/v1`. Gerada em **Configurações › App dos núcleos** (aparece uma vez, para colar no app). Sem ela, a API fica desligada. |
 | `NUCLEOS_APP_URL` | opcional | Endereço público do app dos núcleos (ex.: `https://nucleos.movimentocampista.com.br`), salvo em **Configurações › App dos núcleos**. `/ficha/<apelido>` daqui redireciona para lá (sem ele, a página só avisa que a ficha mudou de endereço). |
+| `NUCLEOS_DIR` | opcional | Pasta do app dos núcleos neste servidor, para o backup diário levá-lo junto (padrão `/opt/quadrante-nucleos`; sem a pasta, o backup só avisa no log que ele não está instalado). |
 | `PREFICHAS_A_PARTIR_DE` | com as pré-fichas | Id da missão a partir da qual a integração vale (escolhida em **Configurações › Pré-fichas › A partir da missão**). Sem ela, nenhuma missão é enviada. |
 | `DISCORD_WEBHOOK_URL` | opcional | Canal **Erros do sistema**: um alerta a cada erro (os mesmos que vão para o Sentry). O mesmo erro só é avisado uma vez a cada 10 minutos (as repetições aparecem contadas no aviso seguinte) e no máximo 30 avisos por hora. Funciona mesmo sem o Sentry configurado. |
 | `DISCORD_WEBHOOK_LIBERACAO` | opcional | Canal **Liberação de servos**: pedido de liberação de quem já serve em outra missão, com o código de 6 dígitos. |
@@ -393,6 +394,11 @@ O script `scripts/backup-to-drive.ts` roda **todo dia às 03:00** e:
 2. compacta o snapshot + `.env` e **criptografa com gpg (AES256)**; a senha é `BACKUP_PASSPHRASE`, no `.env`;
 3. envia `quadrante-backup-AAAA-MM-DD-HHMM.tar.gz.gpg` à pasta **Backups** do OneDrive, confere o tamanho e mantém as **45 cópias mais recentes**;
 4. grava `/var/log/quadrante/ultimo-backup-ok`. Se algo falhar, manda **alerta no Discord** (canal Backup e operação) e sai com erro.
+5. se o **app dos núcleos** estiver instalado neste servidor (`/opt/quadrante-nucleos`, ou `NUCLEOS_DIR` no `.env`),
+   faz o mesmo com o banco e o `.env` dele, num arquivo à parte: `nucleos-backup-AAAA-MM-DD-HHMM.tar.gz.gpg`, pasta
+   **Backups/App dos nucleos**, mesma senha, 45 cópias. Uma falha aqui avisa no Discord, mas não desfaz o backup do
+   Quadrante. O arquivo do Quadrante continua só com o banco e o `.env` dele (é o que a tela `/restaurar` aceita); a
+   restauração do app está no README do repositório dele.
 
 Sem `BACKUP_PASSPHRASE` o script se recusa a enviar (nunca sobe backup sem criptografia).
 
@@ -416,7 +422,7 @@ Configuração:
    ```
 
 **Teste de restauração** (antes de cada evento e a cada poucos meses): baixa o backup mais recente do OneDrive,
-descriptografa, extrai numa pasta temporária e confere o banco, sem tocar na produção:
+descriptografa, extrai numa pasta temporária e confere o banco, sem tocar na produção (e o do app dos núcleos, se houver):
 
 ```bash
 npx tsx scripts/testar-restauracao.ts      # termina com "RESTAURAÇÃO OK."

@@ -1,6 +1,7 @@
 /*
  * Teste de restauração: baixa o backup MAIS RECENTE do OneDrive, descriptografa, extrai numa pasta temporária
  * e confere o banco restaurado (integridade + contagem de pessoas), sem tocar no banco de produção.
+ * Se houver backup do app dos núcleos (Backups/App dos nucleos), confere o mais recente dele também.
  * Rode antes de cada evento e a cada poucos meses.
  * Uso: npx tsx scripts/testar-restauracao.ts
  */
@@ -14,7 +15,7 @@ import { db } from "../src/lib/db";
 import { verificarSnapshot } from "../src/lib/snapshotDb";
 import { descriptografarArquivo } from "../src/lib/criptografia";
 import { oneDrive } from "../src/lib/oneDrive";
-import { pastaBackups, listarBackups, baixarBackup } from "../src/lib/backupOneDrive";
+import { pastaBackups, listarBackups, baixarBackup, PASTA_BACKUPS_NUCLEOS, PREFIXO_NUCLEOS } from "../src/lib/backupOneDrive";
 
 const execFileAsync = promisify(execFile);
 
@@ -43,6 +44,24 @@ async function main() {
     console.log(`Banco restaurado: integridade ok, ${restaurado.pessoas} pessoas (produção agora: ${agora}).`);
     console.log(`.env restaurado contém: ${chaves.join(", ") || "nenhuma chave esperada"}.`);
     if (chaves.length < 2) throw new Error(".env restaurado incompleto.");
+
+    // app dos núcleos (arquivo à parte, mesma senha)
+    const doApp = (await listarBackups(od, await od.garantirPasta(PASTA_BACKUPS_NUCLEOS), PREFIXO_NUCLEOS)).at(-1);
+    if (doApp) {
+      console.log("Backup mais recente do app dos núcleos:", doApp.name, doApp.createdDateTime);
+      const pastaApp = path.join(trabalho, "nucleos");
+      await fs.mkdir(pastaApp);
+      await baixarBackup(od, doApp, path.join(pastaApp, "backup.tar.gz.gpg"));
+      await descriptografarArquivo(path.join(pastaApp, "backup.tar.gz.gpg"), path.join(pastaApp, "backup.tar.gz"), senha);
+      await execFileAsync("tar", ["-xzf", path.join(pastaApp, "backup.tar.gz"), "-C", pastaApp]);
+      const app = await verificarSnapshot(path.join(pastaApp, "prisma", "nucleos.db"), "Ficha");
+      if (!app.ok) throw new Error(`Banco do app dos núcleos restaurado reprovado: ${app.detalhe}`);
+      const envApp = await fs.readFile(path.join(pastaApp, ".env"), "utf8");
+      if (!/^AUTH_SECRET=/m.test(envApp) || !/^DATABASE_URL=/m.test(envApp)) throw new Error(".env do app dos núcleos restaurado incompleto.");
+      console.log(`App dos núcleos: integridade ok, ${app.pessoas} fichas.`);
+    } else {
+      console.log("Sem backup do app dos núcleos no OneDrive (normal se ele não estiver instalado neste servidor).");
+    }
     console.log("RESTAURAÇÃO OK.");
   } finally {
     await fs.rm(trabalho, { recursive: true, force: true });

@@ -50,8 +50,10 @@ export async function loginAction(_prev: unknown, formData: FormData) {
   const senha = String(formData.get("senha") || "");
   const ip = await ipDoCliente();
   const chaveEmail = `login:email:${email}`;
-  // 10 tentativas por IP e 5 por e-mail em 15 min (conta tentativas inválidas e válidas do IP)
-  if (excedeuLimite(`login:ip:${ip}`, 10, 15 * 60_000) || excedeuLimite(chaveEmail, 5, 15 * 60_000)) {
+  // 60 tentativas por IP e 5 por e-mail em 15 min (conta tentativas inválidas e válidas do IP). O limite por IP é
+  // folgado porque a equipe toda entra pela mesma rede no acampamento (e o 4G das operadoras divide endereços);
+  // quem protege a senha de cada conta é o limite por e-mail.
+  if (excedeuLimite(`login:ip:${ip}`, 60, 15 * 60_000) || excedeuLimite(chaveEmail, 5, 15 * 60_000)) {
     return { error: "Muitas tentativas. Aguarde alguns minutos e tente novamente." };
   }
   const user = await db.usuario.findUnique({ where: { email } });

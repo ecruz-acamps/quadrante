@@ -5,6 +5,10 @@ import type { Arquivos, Item, Ref } from "./oneDrive";
 
 export const PASTA_BACKUPS = ["Backups"];
 const PREFIXO = "quadrante-backup-";
+// o app dos núcleos (mesmo servidor) vai numa subpasta própria, em arquivo separado: o backup do Quadrante continua
+// com só o banco e o .env dele (é o que a tela /restaurar aceita)
+export const PASTA_BACKUPS_NUCLEOS = ["Backups", "App dos nucleos"];
+export const PREFIXO_NUCLEOS = "nucleos-backup-";
 
 export function pastaBackups(arquivos: Arquivos): Promise<Ref> {
   return arquivos.garantirPasta(PASTA_BACKUPS);
@@ -14,9 +18,10 @@ export async function enviarBackup(arquivos: Arquivos, pasta: Ref, caminho: stri
   return arquivos.enviar(pasta, nome, await fs.readFile(caminho), "replace"); // o envio confere o tamanho guardado
 }
 
-// backups do Quadrante na pasta, do mais antigo para o mais novo (o nome traz data e hora)
-export async function listarBackups(arquivos: Arquivos, pasta: Ref): Promise<Item[]> {
-  return (await arquivos.listar(pasta)).filter((a) => a.name.startsWith(PREFIXO)).sort((a, b) => a.name.localeCompare(b.name));
+// backups do Quadrante (ou do app dos núcleos, com o prefixo dele) na pasta, do mais antigo para o mais novo
+// (o nome traz data e hora)
+export async function listarBackups(arquivos: Arquivos, pasta: Ref, prefixo = PREFIXO): Promise<Item[]> {
+  return (await arquivos.listar(pasta)).filter((a) => a.name.startsWith(prefixo)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function baixarBackup(arquivos: Arquivos, item: Ref, destino: string) {
