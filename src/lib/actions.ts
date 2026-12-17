@@ -1384,6 +1384,30 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
   return { ok: true, alocadas: alocacoes.size, pendentes };
 }
 
+// "Remover todos das tribos": devolve todas as fichas da missão para "sem tribo" (para refazer o sorteio). Os líderes
+// continuam nas tribos. Bloqueado depois de "QUADRANTE OK - Liberar Evangelização": a Evangelização já baixa as fichas
+// separadas por tribo; é preciso desfazer a liberação antes.
+export async function removerTodosDasTribos(_prev: unknown, formData: FormData): Promise<{ error?: string; ok?: true; removidas?: number } | null> {
+  const usuario = await requireUser();
+  const missaoId = Number(formData.get("missaoId"));
+  if (!(await podeAcessarMissao(usuario, missaoId))) return { error: "Sem acesso a esta missão." };
+  const missao = await db.missao.findUnique({ where: { id: missaoId }, select: { fichasEvangelizacaoLiberadasEm: true } });
+  if (!missao) return { error: "Missão não encontrada." };
+  if (missao.fichasEvangelizacaoLiberadasEm) {
+    return { error: "A Evangelização já foi liberada com estas tribos. Desfaça a liberação (QUADRANTE OK - Liberar Evangelização) antes de remover todos." };
+  }
+  const { count } = await db.neocampista.updateMany({ where: { missaoId, triboId: { not: null } }, data: { triboId: null } });
+  // fichas preenchidas: as cópias saem das pastas das cores no OneDrive (em segundo plano; pode levar alguns minutos)
+  if (count) {
+    after(async () => {
+      if (await temOneDrive()) await sincronizarMissao(missaoId, db, oneDrive(db));
+    });
+  }
+  revalidatePath("/tribos");
+  revalidatePath("/fichas");
+  return { ok: true, removidas: count };
+}
+
 export async function adicionarLiderTribo(_prev: unknown, formData: FormData): Promise<{ error?: string } | null> {
   const usuario = await requireUser();
   const triboId = Number(formData.get("triboId"));

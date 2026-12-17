@@ -7,6 +7,7 @@ import { conflitosNasTribos } from "@/lib/alertasTribo";
 import { ehSetorLideres } from "@/lib/setorLideres";
 import AlocarFichaForm from "./AlocarFichaForm";
 import AdicionarLiderForm from "./AdicionarLiderForm";
+import RemoverTodosDasTribos from "./RemoverTodosDasTribos";
 import MoverCampista, { type OpcaoTribo } from "./MoverCampista";
 import SortearTribosButton from "./SortearTribosButton";
 import SincronizarOneDrive from "./SincronizarOneDrive";
@@ -116,6 +117,11 @@ export default async function TribosPage() {
       )}
 
       <SortearTribosButton missaoId={missao.id} quantidade={fichasSemTribo.length} />
+      <RemoverTodosDasTribos
+        missaoId={missao.id}
+        quantidade={tribos.reduce((total, t) => total + t.neocampistas.length, 0)}
+        prefichasEnviadas={Boolean(missao.prefichasEnviadoEm)}
+      />
       <SincronizarOneDrive missaoId={missao.id} comArquivo={comArquivo} comErro={comErro} />
       <LiberarEvangelizacao
         missaoId={missao.id}
