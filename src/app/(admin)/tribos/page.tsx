@@ -116,7 +116,11 @@ export default async function TribosPage() {
         </div>
       )}
 
-      <SortearTribosButton missaoId={missao.id} quantidade={fichasSemTribo.length} />
+      <SortearTribosButton
+        missaoId={missao.id}
+        quantidade={fichasSemTribo.length}
+        pendentes={fichasSemTribo.filter((f) => f.situacao !== "OK").length}
+      />
       <RemoverTodosDasTribos
         missaoId={missao.id}
         quantidade={tribos.reduce((total, t) => total + t.neocampistas.length, 0)}
