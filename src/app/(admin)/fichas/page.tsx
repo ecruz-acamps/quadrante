@@ -29,7 +29,7 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
       arquivos: { orderBy: [{ ordem: "asc" }, { id: "asc" }], select: { id: true, nome: true, url: true, partes: true } },
       alertas: { include: { alvo: true } },
       alvos: { include: { origem: true } },
-      alertasLider: { include: { servo: { select: { pessoa: { select: { nome: true } } } } } },
+      alertasLider: { include: { servo: { select: { pessoa: { select: { nome: true } }, tribosLideradas: { select: { triboId: true } } } } } },
     },
     orderBy: { numero: "asc" },
   });
@@ -212,6 +212,11 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
                   <td className="px-4 py-2">↔</td>
                   <td className="px-4 py-2">
                     {a.alvo.numero} — {a.alvo.nome}
+                    {f.triboId != null && a.alvo.triboId === f.triboId && (
+                      <Link href="/tribos" className="block text-xs font-medium text-[var(--signal)] underline">
+                        ⚠ Estão na mesma tribo ({f.tribo?.nome}): mova uma das fichas em Tribos
+                      </Link>
+                    )}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <form action={removerAlerta}>
@@ -231,6 +236,11 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
                   <td className="px-4 py-2">↔</td>
                   <td className="px-4 py-2">
                     <span className="text-[var(--sky)] font-medium">Líder:</span> {a.servo.pessoa.nome}
+                    {f.triboId != null && a.servo.tribosLideradas.some((t) => t.triboId === f.triboId) && (
+                      <Link href="/tribos" className="block text-xs font-medium text-[var(--signal)] underline">
+                        ⚠ A ficha está na tribo que este líder lidera ({f.tribo?.nome}): mova a ficha em Tribos
+                      </Link>
+                    )}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <form action={removerAlertaLider}>

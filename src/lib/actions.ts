@@ -1384,23 +1384,57 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
   return { ok: true, alocadas: alocacoes.size, pendentes };
 }
 
-export async function adicionarLiderTribo(formData: FormData) {
+// "Remover todos das tribos": devolve todas as fichas da missão para "sem tribo" (para refazer o sorteio). Os líderes
+// continuam nas tribos. Bloqueado depois de "QUADRANTE OK - Liberar Evangelização": a Evangelização já baixa as fichas
+// separadas por tribo; é preciso desfazer a liberação antes.
+export async function removerTodosDasTribos(_prev: unknown, formData: FormData): Promise<{ error?: string; ok?: true; removidas?: number } | null> {
   const usuario = await requireUser();
-  const triboId = Number(formData.get("triboId"));
-  const servoId = Number(formData.get("servoId"));
-  // a tribo e o servo precisam ser da mesma missão a que o usuário tem acesso
-  await exigirRegistros(usuario, ["tribo", triboId], ["servo", servoId]);
-  if (triboId && servoId) {
-    // líder de tribo precisa estar ativo no setor LÍDERES
-    const servo = await db.servo.findUnique({ where: { id: servoId }, select: { setor: true, status: true } });
-    if (!servo || servo.status !== "ATIVO" || !ehSetorLideres(servo.setor)) return;
-    await db.triboLider.upsert({
-      where: { triboId_servoId: { triboId, servoId } },
-      update: {},
-      create: { triboId, servoId },
+  const missaoId = Number(formData.get("missaoId"));
+  if (!(await podeAcessarMissao(usuario, missaoId))) return { error: "Sem acesso a esta missão." };
+  const missao = await db.missao.findUnique({ where: { id: missaoId }, select: { fichasEvangelizacaoLiberadasEm: true } });
+  if (!missao) return { error: "Missão não encontrada." };
+  if (missao.fichasEvangelizacaoLiberadasEm) {
+    return { error: "A Evangelização já foi liberada com estas tribos. Desfaça a liberação (QUADRANTE OK - Liberar Evangelização) antes de remover todos." };
+  }
+  const { count } = await db.neocampista.updateMany({ where: { missaoId, triboId: { not: null } }, data: { triboId: null } });
+  // fichas preenchidas: as cópias saem das pastas das cores no OneDrive (em segundo plano; pode levar alguns minutos)
+  if (count) {
+    after(async () => {
+      if (await temOneDrive()) await sincronizarMissao(missaoId, db, oneDrive(db));
     });
   }
   revalidatePath("/tribos");
+  revalidatePath("/fichas");
+  return { ok: true, removidas: count };
+}
+
+export async function adicionarLiderTribo(_prev: unknown, formData: FormData): Promise<{ error?: string } | null> {
+  const usuario = await requireUser();
+  const triboId = Number(formData.get("triboId"));
+  const servoId = Number(formData.get("servoId"));
+  if (!triboId || !servoId) return { error: "Escolha o líder." };
+  // a tribo e o servo precisam ser da mesma missão a que o usuário tem acesso
+  await exigirRegistros(usuario, ["tribo", triboId], ["servo", servoId]);
+  // líder de tribo precisa estar ativo no setor LÍDERES
+  const servo = await db.servo.findUnique({ where: { id: servoId }, select: { setor: true, status: true } });
+  if (!servo || servo.status !== "ATIVO" || !ehSetorLideres(servo.setor)) return { error: "Só servos ativos do setor LÍDERES podem liderar tribo." };
+  // trava: o líder não pode liderar a tribo de um neocampista que ele conhece (alerta de parentesco/amizade em Fichas)
+  const conhecidos = await db.fichaAlertaLider.findMany({
+    where: { servoId, ficha: { triboId } },
+    select: { ficha: { select: { numero: true, nome: true } } },
+    orderBy: { ficha: { numero: "asc" } },
+  });
+  if (conhecidos.length) {
+    const nomes = conhecidos.map((c) => `#${c.ficha.numero} ${c.ficha.nome}`).join(", ");
+    return { error: `TRAVA: este líder conhece ${nomes}, que ${conhecidos.length === 1 ? "está" : "estão"} nesta tribo (alerta de parentesco/amizade). Mova a ficha ou escolha outra tribo.` };
+  }
+  await db.triboLider.upsert({
+    where: { triboId_servoId: { triboId, servoId } },
+    update: {},
+    create: { triboId, servoId },
+  });
+  revalidatePath("/tribos");
+  return null;
 }
 
 export async function removerLiderTribo(formData: FormData) {
