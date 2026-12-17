@@ -2,9 +2,11 @@ import { getMissaoAtiva, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { decimal } from "@/lib/format";
 import { CORES_TRIBO, COR_TRIBO_HEX as SWATCH } from "@/lib/constants";
-import { adicionarLiderTribo, removerLiderTribo } from "@/lib/actions";
+import { removerLiderTribo } from "@/lib/actions";
+import { conflitosNasTribos } from "@/lib/alertasTribo";
 import { ehSetorLideres } from "@/lib/setorLideres";
 import AlocarFichaForm from "./AlocarFichaForm";
+import AdicionarLiderForm from "./AdicionarLiderForm";
 import MoverCampista, { type OpcaoTribo } from "./MoverCampista";
 import SortearTribosButton from "./SortearTribosButton";
 import SincronizarOneDrive from "./SincronizarOneDrive";
@@ -62,6 +64,14 @@ export default async function TribosPage() {
     triboDaFicha.set(n.id, t.id);
     nomeDaFicha.set(n.id, `#${n.numero} ${n.nome}`);
   }
+  // conflitos que já estão nas tribos (alerta cadastrado depois de a ficha entrar na tribo)
+  const conflitos = conflitosNasTribos(
+    tribos.flatMap((t) => t.neocampistas.map((n) => ({ id: n.id, numero: n.numero, nome: n.nome, triboId: t.id }))),
+    tribos.flatMap((t) => t.lideres.map((l) => ({ triboId: t.id, servoId: l.servoId, nome: l.servo.pessoa.nome }))),
+    alertasFichas,
+    alertasLider,
+  );
+  const tribosComConflito = tribos.filter((t) => t.neocampistas.some((n) => conflitos.has(n.id))).map((t) => t.nome);
   function opcoesPara(fichaId: number, triboAtual: number): OpcaoTribo[] {
     const motivos = new Map<number, string[]>();
     const anotar = (triboId: number | undefined, motivo: string) => {
@@ -92,6 +102,18 @@ export default async function TribosPage() {
           Exportar tribos
         </a>
       </div>
+
+      {conflitos.size > 0 && (
+        <div role="alert" className="mb-6 rounded-lg border border-[var(--signal)]/40 bg-[var(--signal)]/10 p-4 text-sm text-[var(--ink)]">
+          <p className="font-semibold text-[var(--signal)]">
+            ⚠ {conflitos.size === 1 ? "1 pessoa está numa tribo onde não pode ficar" : `${conflitos.size} pessoas estão em tribos onde não podem ficar`}
+          </p>
+          <p className="mt-1">
+            Tribos: {tribosComConflito.join(", ")}. O motivo aparece ao lado de cada nome, marcado em vermelho. Use{" "}
+            <strong>Mover para…</strong> para trocar de tribo (ou remova o alerta em Fichas, se ele estiver errado).
+          </p>
+        </div>
+      )}
 
       <SortearTribosButton missaoId={missao.id} quantidade={fichasSemTribo.length} />
       <SincronizarOneDrive missaoId={missao.id} comArquivo={comArquivo} comErro={comErro} />
@@ -166,31 +188,30 @@ export default async function TribosPage() {
                     </span>
                   ))}
                 </div>
-                <form action={adicionarLiderTribo} className="flex gap-2">
-                  <input type="hidden" name="triboId" value={t.id} />
-                  <select name="servoId" className="input py-1 text-xs flex-1" required>
-                    <option value="">
-                      {servos.length ? "Adicionar líder..." : "Nenhum servo no setor LÍDERES"}
-                    </option>
-                    {servos.filter((s) => !t.lideres.some((l) => l.servoId === s.id)).map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.pessoa.nome}
-                      </option>
-                    ))}
-                  </select>
-                  <button className="btn-primary text-xs px-3">+</button>
-                </form>
+                <AdicionarLiderForm
+                  triboId={t.id}
+                  servos={servos.filter((s) => !t.lideres.some((l) => l.servoId === s.id)).map((s) => ({ id: s.id, nome: s.pessoa.nome }))}
+                  temLideres={servos.length > 0}
+                />
               </div>
               <ul className="text-sm">
                 {t.neocampistas
                   .sort((a, b) => a.numero - b.numero)
                   .map((n) => (
-                    <li key={n.id} className="px-4 py-2 flex items-start justify-between gap-3 border-t border-[var(--line)] first:border-t-0">
+                    <li
+                      key={n.id}
+                      className={`px-4 py-2 flex items-start justify-between gap-3 border-t border-[var(--line)] first:border-t-0 ${conflitos.has(n.id) ? "bg-[var(--signal)]/10" : ""}`}
+                    >
                       <span>
                         #{n.numero} {n.nome}
                         <span className="ml-2 text-[var(--ink-soft)]/60 font-mono text-xs">
                           {n.sexo === "MASCULINO" ? "M" : n.sexo === "FEMININO" ? "F" : ""}
                         </span>
+                        {conflitos.get(n.id)?.map((motivo) => (
+                          <span key={motivo} className="block text-xs font-medium text-[var(--signal)]">
+                            ⚠ Não pode ficar nesta tribo: {motivo}
+                          </span>
+                        ))}
                       </span>
                       <MoverCampista fichaId={n.id} opcoes={opcoesPara(n.id, t.id)} />
                     </li>

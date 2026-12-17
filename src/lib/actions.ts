@@ -1384,23 +1384,33 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
   return { ok: true, alocadas: alocacoes.size, pendentes };
 }
 
-export async function adicionarLiderTribo(formData: FormData) {
+export async function adicionarLiderTribo(_prev: unknown, formData: FormData): Promise<{ error?: string } | null> {
   const usuario = await requireUser();
   const triboId = Number(formData.get("triboId"));
   const servoId = Number(formData.get("servoId"));
+  if (!triboId || !servoId) return { error: "Escolha o líder." };
   // a tribo e o servo precisam ser da mesma missão a que o usuário tem acesso
   await exigirRegistros(usuario, ["tribo", triboId], ["servo", servoId]);
-  if (triboId && servoId) {
-    // líder de tribo precisa estar ativo no setor LÍDERES
-    const servo = await db.servo.findUnique({ where: { id: servoId }, select: { setor: true, status: true } });
-    if (!servo || servo.status !== "ATIVO" || !ehSetorLideres(servo.setor)) return;
-    await db.triboLider.upsert({
-      where: { triboId_servoId: { triboId, servoId } },
-      update: {},
-      create: { triboId, servoId },
-    });
+  // líder de tribo precisa estar ativo no setor LÍDERES
+  const servo = await db.servo.findUnique({ where: { id: servoId }, select: { setor: true, status: true } });
+  if (!servo || servo.status !== "ATIVO" || !ehSetorLideres(servo.setor)) return { error: "Só servos ativos do setor LÍDERES podem liderar tribo." };
+  // trava: o líder não pode liderar a tribo de um neocampista que ele conhece (alerta de parentesco/amizade em Fichas)
+  const conhecidos = await db.fichaAlertaLider.findMany({
+    where: { servoId, ficha: { triboId } },
+    select: { ficha: { select: { numero: true, nome: true } } },
+    orderBy: { ficha: { numero: "asc" } },
+  });
+  if (conhecidos.length) {
+    const nomes = conhecidos.map((c) => `#${c.ficha.numero} ${c.ficha.nome}`).join(", ");
+    return { error: `TRAVA: este líder conhece ${nomes}, que ${conhecidos.length === 1 ? "está" : "estão"} nesta tribo (alerta de parentesco/amizade). Mova a ficha ou escolha outra tribo.` };
   }
+  await db.triboLider.upsert({
+    where: { triboId_servoId: { triboId, servoId } },
+    update: {},
+    create: { triboId, servoId },
+  });
   revalidatePath("/tribos");
+  return null;
 }
 
 export async function removerLiderTribo(formData: FormData) {
