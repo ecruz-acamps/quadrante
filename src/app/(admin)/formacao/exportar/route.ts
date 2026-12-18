@@ -1,7 +1,8 @@
 import ExcelJS from "exceljs";
 import { requireUser, getMissaoAtiva } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { FUNCOES, ordenarSetores } from "@/lib/constants";
+import { ordenarSetores } from "@/lib/constants";
+import { compararServos } from "@/lib/ordemServos";
 
 // Quem faltou em alguma formação (marcado "Não"), com indicação de 1º servir.
 // "1º servir" usa a mesma regra da tela: pessoa com um único registro de servo.
@@ -49,15 +50,10 @@ export async function GET(req: Request) {
     const i = setores.findIndex((x) => x.nome === n);
     return i === -1 ? setores.length : i;
   };
-  const idxFuncao = (f: string) => {
-    const i = FUNCOES.indexOf(f);
-    return i === -1 ? FUNCOES.length : i;
-  };
   servos.sort(
     (a, b) =>
       idxSetor(a.setor) - idxSetor(b.setor) ||
-      idxFuncao(a.funcao) - idxFuncao(b.funcao) ||
-      a.pessoa.nome.localeCompare(b.pessoa.nome),
+      compararServos(a, b),
   );
 
   const wb = new ExcelJS.Workbook();

@@ -19,6 +19,7 @@ import { lerAlvoAlerta, tribosProibidasPorLideres } from "./alertasTribo";
 import { renomearComprovante, situacaoPermitida } from "./comprovante";
 import { oneDrive } from "./oneDrive";
 import { sincronizarFicha, sincronizarMissao } from "./fichaArquivos";
+import { moverNaOrdem } from "./ordemServos";
 
 // Mantém o arquivo da ficha no OneDrive em dia (nome e pasta da tribo) depois da resposta: a tela não espera
 // o OneDrive. Falhas ficam gravadas na ficha (arquivoErro) e aparecem com "Tentar de novo".
@@ -661,7 +662,7 @@ export async function atualizarServo(_prevState: unknown, formData: FormData) {
       paroquia: s("paroquia"),
     },
   });
-  await db.servo.update({ where: { id }, data: servoData(formData) });
+  await db.servo.update({ where: { id }, data: { ...servoData(formData), ...(novoSetor !== servo.setor ? { ordem: null } : {}) } });
   revalidatePath("/servos");
   redirect("/servos");
 }
@@ -690,6 +691,28 @@ export async function atualizarServoInline(
   return { ok: true } as const;
 }
 
+// setas do Quadrante de Servos: sobe ou desce o servo uma posição no setor (dentro da mesma função). É a ordem que o
+// coordenador vê em "Meu setor" e que sai nas exportações.
+export async function moverOrdemServo(servoId: number, direcao: "subir" | "descer") {
+  const usuario = await requireUser();
+  if (direcao !== "subir" && direcao !== "descer") return { error: "Direção inválida." } as const;
+  if (!(await acessoRegistros(usuario, ["servo", servoId]))) return { error: "Sem acesso a este servo." } as const;
+  const servo = await db.servo.findUnique({ where: { id: servoId }, select: { missaoId: true, setor: true, status: true } });
+  if (!servo || servo.status !== "ATIVO") return { error: "Servo não encontrado." } as const;
+  const setor = await db.servo.findMany({
+    where: { missaoId: servo.missaoId, setor: servo.setor, status: "ATIVO" },
+    select: { id: true, funcao: true, ordem: true, pessoa: { select: { nome: true } } },
+  });
+  const nova = moverNaOrdem(setor, servoId, direcao);
+  if (!nova) return { ok: true } as const; // já é o primeiro/último da função
+  const antes = new Map(setor.map((x) => [x.id, x.ordem]));
+  await db.$transaction(nova.filter((x) => antes.get(x.id) !== x.ordem).map((x) => db.servo.update({ where: { id: x.id }, data: { ordem: x.ordem } })));
+  revalidatePath("/servos");
+  revalidatePath("/meu-setor");
+  revalidatePath("/formacao");
+  return { ok: true } as const;
+}
+
 // move o servo para outro setor mantendo o resto; coordenador só continua coordenador se o destino não tiver um
 export async function moverServo(servoId: number, novoSetor: string) {
   const usuario = await requireUser();
@@ -706,7 +729,7 @@ export async function moverServo(servoId: number, novoSetor: string) {
     });
     if (jaTem > 0) funcao = "INTEGRANTE";
   }
-  await db.servo.update({ where: { id: servoId }, data: { setor: novoSetor, funcao } });
+  await db.servo.update({ where: { id: servoId }, data: { setor: novoSetor, funcao, ordem: null } }); // no setor novo: fim da fila, por nome
   await notificarQuadrante("movido", {
     nome: servo.pessoa.nome,
     setor: novoSetor,
@@ -821,7 +844,7 @@ export async function repescarServo(servoId: number, novoSetor: string) {
   }
   await db.servo.update({
     where: { id: servoId },
-    data: { status: "ATIVO", confirmado: false, motivoDesistiu: null, setor: novoSetor, funcao },
+    data: { status: "ATIVO", confirmado: false, motivoDesistiu: null, setor: novoSetor, funcao, ordem: null },
   });
   await notificarQuadrante("movido", { nome: servo.pessoa.nome, setor: novoSetor, setorOrigem: servo.setor, missaoId: servo.missaoId, autor: usuario.nome });
   revalidatePath("/servos");

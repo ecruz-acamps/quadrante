@@ -172,6 +172,8 @@ model Servo {
   motivoRecusou  String?
   temCarro       Boolean @default(false)
   equipeEvangelizacaoId Int?
+  // posição dentro do setor (setas no Quadrante de Servos); null = em ordem alfabética, depois dos já ordenados
+  ordem          Int?
 
   missao Missao @relation(fields: [missaoId], references: [id])
   pessoa Pessoa @relation(fields: [pessoaId], references: [id])

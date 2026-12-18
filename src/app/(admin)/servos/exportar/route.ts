@@ -2,7 +2,8 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { requireUser, getMissaoAtiva } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { FUNCOES, ordenarSetores } from "@/lib/constants";
+import { ordenarSetores } from "@/lib/constants";
+import { compararServos } from "@/lib/ordemServos";
 
 // Quadrante de servos em Excel, um arquivo por setor (entregues num .zip) — para os coordenadores fazerem os chamados.
 // Só colunas de contato/logística: sem CPF, endereço completo, pagamento ou observações.
@@ -40,16 +41,11 @@ export async function GET() {
     porSetor.get(s.setor)!.push(s);
   }
 
-  const idxFuncao = (f: string) => {
-    const i = FUNCOES.indexOf(f);
-    return i === -1 ? FUNCOES.length : i;
-  };
-
   const zip = new JSZip();
   const usados = new Set<string>();
   for (const [setor, lista] of porSetor) {
     if (lista.length === 0) continue;
-    lista.sort((a, b) => idxFuncao(a.funcao) - idxFuncao(b.funcao) || a.pessoa.nome.localeCompare(b.pessoa.nome));
+    lista.sort(compararServos);
 
     // nome de arquivo/aba: sem \ / ? * [ ] : e único
     const base = setor.replace(/[\\/?*[\]:"<>|]/g, "-").trim() || "Setor";

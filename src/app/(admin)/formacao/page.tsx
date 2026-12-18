@@ -1,11 +1,11 @@
 import { getMissaoAtiva, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { FUNCOES } from "@/lib/constants";
 import { normalizarBusca } from "@/lib/busca";
 import { Icon } from "../servos/icons";
 import SetorCard from "../servos/SetorCard";
 import FormacaoToggle from "./FormacaoToggle";
 import { CamisetaInlineSelect, PagoInlineSelect, FormaPagamentoInlineSelect } from "../servos/ServoInlineEdit";
+import { compararServos } from "@/lib/ordemServos";
 
 export default async function FormacaoPage({ searchParams }: { searchParams: Promise<{ q?: string; setor?: string }> }) {
   await requireUser();
@@ -45,12 +45,7 @@ export default async function FormacaoPage({ searchParams }: { searchParams: Pro
     grupos.get(s.setor)!.push(s);
   }
   for (const lista of grupos.values()) {
-    lista.sort((a, b) => {
-      const fa = FUNCOES.indexOf(a.funcao);
-      const fb = FUNCOES.indexOf(b.funcao);
-      if (fa !== fb) return (fa === -1 ? FUNCOES.length : fa) - (fb === -1 ? FUNCOES.length : fb);
-      return a.pessoa.nome.localeCompare(b.pessoa.nome);
-    });
+    lista.sort(compararServos);
   }
 
   return (
