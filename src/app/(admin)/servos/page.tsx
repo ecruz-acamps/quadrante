@@ -6,7 +6,7 @@ import { geladeirasAtivas } from "@/lib/geladeira";
 import { dataBR } from "@/lib/geladeiraRegras";
 import { requireUser, getMissaoAtiva, getMissoesPermitidas } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { FUNCOES, ordenarSetores } from "@/lib/constants";
+import { ordenarSetores } from "@/lib/constants";
 import AdicionarServoModal from "./AdicionarServoModal";
 import ChamarEvangelizacaoModal from "./ChamarEvangelizacaoModal";
 import SetorCard from "./SetorCard";
@@ -20,7 +20,9 @@ import AceitouButton from "./AceitouButton";
 import ExcluirIntegrantesButton from "./ExcluirIntegrantesButton";
 import { Icon } from "./icons";
 import MoverServo from "./MoverServo";
+import OrdemServo from "./OrdemServo";
 import { normalizarBusca } from "@/lib/busca";
+import { compararServos } from "@/lib/ordemServos";
 
 // colunas da lista de servos no desktop (a largura é do card, via container query; abaixo disso vira card)
 // Ações: Chamar, Editar, Disse sim, Disse não, Desistiu e Excluir quebram em duas linhas dentro da coluna
@@ -113,14 +115,9 @@ export default async function ServosPage({
     if (!grupos.has(s.setor)) grupos.set(s.setor, []);
     grupos.get(s.setor)!.push(s);
   }
-  // dentro de cada setor: COORDENADOR -> AUXILIAR -> APOIO -> INTEGRANTE, depois por nome
+  // dentro de cada setor: COORDENADOR -> AUXILIAR -> APOIO -> INTEGRANTE, depois a ordem das setas (ou por nome)
   for (const lista of grupos.values()) {
-    lista.sort((a, b) => {
-      const fa = FUNCOES.indexOf(a.funcao);
-      const fb = FUNCOES.indexOf(b.funcao);
-      if (fa !== fb) return (fa === -1 ? FUNCOES.length : fa) - (fb === -1 ? FUNCOES.length : fb);
-      return a.pessoa.nome.localeCompare(b.pessoa.nome);
-    });
+    lista.sort(compararServos);
   }
 
   const href = (r: number | null) => {
@@ -235,7 +232,7 @@ export default async function ServosPage({
                 <span className="text-right">Ações</span>
               </div>
               <div className="divide-y divide-[#eef0f5]">
-                {lista.map((s) => (
+                {lista.map((s, i) => (
                   <div
                     key={s.id}
                     data-nome={normalizarBusca(s.pessoa.nome)}
@@ -243,6 +240,15 @@ export default async function ServosPage({
                   >
                     <div className="col-span-2 flex min-w-0 items-center gap-3 @4xl:col-span-1">
                       <MoverServo servoId={s.id} nome={s.pessoa.nome} setorAtual={s.setor} />
+                      {!q && (
+                        // com busca a lista mostra só parte do setor: as setas ficam para a lista inteira
+                        <OrdemServo
+                          servoId={s.id}
+                          nome={s.pessoa.nome}
+                          podeSubir={i > 0 && lista[i - 1].funcao === s.funcao}
+                          podeDescer={i < lista.length - 1 && lista[i + 1].funcao === s.funcao}
+                        />
+                      )}
                       <FotoPessoa pessoaId={s.pessoaId} nome={s.pessoa.nome} versao={s.pessoa.foto?.versao} tamanho={40} />
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <Link

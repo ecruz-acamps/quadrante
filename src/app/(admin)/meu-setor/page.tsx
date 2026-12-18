@@ -1,12 +1,12 @@
 import FotoPessoa from "../FotoPessoa";
 import { requireCoordenador } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { FUNCOES } from "@/lib/constants";
 import StatusServoButtons from "./StatusServoButtons";
 import Link from "next/link";
 import ChamarButton from "../ChamarButton";
 import { avisoChamado, linkWhatsapp, mensagensChamado } from "@/lib/chamado";
 import CamisetaSelect from "./CamisetaSelect";
+import { compararServos } from "@/lib/ordemServos";
 
 export default async function MeuSetorPage() {
   const { setor, missao } = await requireCoordenador();
@@ -26,11 +26,7 @@ export default async function MeuSetorPage() {
     where: { missaoId: missao.id, setor },
     include: { pessoa: { include: { foto: { select: { versao: true } } } } },
   });
-  const ordem = (f: string) => {
-    const i = FUNCOES.indexOf(f);
-    return i === -1 ? FUNCOES.length : i;
-  };
-  servos.sort((a, b) => ordem(a.funcao) - ordem(b.funcao) || a.pessoa.nome.localeCompare(b.pessoa.nome));
+  servos.sort(compararServos); // a mesma ordem do Quadrante de Servos (função, depois as setas)
 
   return (
     <div className="max-w-4xl">
