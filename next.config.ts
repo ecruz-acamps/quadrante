@@ -24,6 +24,13 @@ const nextConfig: NextConfig = {
   // terminal: o lembrete de atualização de segurança do Next interromperia o build e travaria a atualização. Eles
   // marcam QUADRANTE_BUILD_SERVIDOR=1; no computador de desenvolvimento o lembrete continua (padrão "security").
   experimental: { agentUpgrade: process.env.QUADRANTE_BUILD_SERVIDOR === "1" ? false : "security" },
+  // a tela Fichas online saiu (o acompanhamento é no app dos núcleos): endereços salvos vão para Fichas
+  async redirects() {
+    return [
+      { source: "/fichas/online", destination: "/fichas", permanent: false },
+      { source: "/fichas/online/:id", destination: "/fichas", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

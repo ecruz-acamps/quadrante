@@ -99,9 +99,7 @@ export default async function ControleNucleosPage() {
                         <td className="px-4 py-2 text-right font-mono font-semibold">{l.recebidas || <span className="text-[var(--ink-soft)]/40">—</span>}</td>
                         <td className="px-4 py-2 text-right font-mono">
                           {l.aConferir ? (
-                            <Link href={`/fichas/online?status=ENVIADA&nucleo=${encodeURIComponent(l.nucleo)}`} className="btn-link">
-                              {l.aConferir}
-                            </Link>
+                            <span>{l.aConferir}</span>
                           ) : (
                             <span className="text-[var(--ink-soft)]/40">—</span>
                           )}

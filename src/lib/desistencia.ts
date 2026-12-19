@@ -27,7 +27,6 @@ export async function apagarFicha(id: number, antes?: (tx: Prisma.TransactionCli
     await tx.neocampista.delete({ where: { id } });
     if (ficha) await liberarOnlineDoNeocampista(tx, id, ficha.missaoId, ficha.numero);
   });
-  revalidatePath("/fichas/online");
   // os arquivos da ficha preenchida e as cópias da tribo vão para a lixeira do OneDrive (dá para recuperar lá)
   if (arquivos.length || ficha?.comprovanteItemId) {
     after(async () => {
@@ -51,7 +50,6 @@ export function motivoDesistencia(bruto: unknown): { motivo: string } | { erro: 
 function revalidarFichas() {
   revalidatePath("/fichas");
   revalidatePath("/fichas/nucleos");
-  revalidatePath("/fichas/online");
   revalidatePath("/tribos");
   revalidatePath("/evangelizacao");
   revalidatePath("/");
@@ -84,43 +82,6 @@ export async function registrarDesistenciaNeocampista(fichaId: number, motivoBru
       },
     }),
   );
-  revalidarFichas();
-  return {};
-}
-
-// a ficha de Fichas (Neocampistas) criada na confirmação, se ainda existe (null se já foi apagada em Fichas)
-export async function neocampistaDaFichaOnline(ficha: { status: string; neocampistaId: number | null }) {
-  if (ficha.status !== "CONFIRMADA" || !ficha.neocampistaId) return null;
-  const n = await db.neocampista.findUnique({ where: { id: ficha.neocampistaId }, select: { id: true } });
-  return n?.id ?? null;
-}
-
-// Desistência na ficha online (antes ou depois da conferência): registra a desistência e libera o número com a mesma
-// contra-senha, para o núcleo entregar o mesmo cartão a quem for no lugar. Já confirmada e ainda em Fichas: vale a
-// desistência de Fichas (apaga a ficha lá e libera o nº aqui).
-export async function registrarDesistenciaFichaOnline(fichaOnlineId: number, motivoBruto: unknown, autor: string): Promise<{ erro?: string }> {
-  const ficha = await db.fichaOnline.findUnique({ where: { id: fichaOnlineId } });
-  if (!ficha) return { erro: "Ficha não encontrada." };
-  if (ficha.status === "DISPONIVEL") return { erro: "Esta ficha ainda não foi preenchida." };
-  const neo = await neocampistaDaFichaOnline(ficha);
-  if (neo) return registrarDesistenciaNeocampista(neo, motivoBruto, autor);
-  const m = motivoDesistencia(motivoBruto);
-  if ("erro" in m) return m;
-  await db.$transaction(async (tx) => {
-    await tx.desistenciaNeocampista.create({
-      data: {
-        missaoId: ficha.missaoId,
-        numero: ficha.numero,
-        nucleo: ficha.nucleo ?? "—",
-        nome: ficha.nome ?? "(sem nome)",
-        cpf: ficha.cpf,
-        celular: ficha.celular,
-        motivo: `${m.motivo} (ficha online${ficha.status === "CONFIRMADA" ? "" : ", antes da conferência"})`,
-        desistiuPor: autor,
-      },
-    });
-    await liberarNumeroOnline(tx, ficha.missaoId, ficha.numero);
-  });
   revalidarFichas();
   return {};
 }

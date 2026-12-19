@@ -22,7 +22,6 @@ const NAV_ICONE: Record<string, string> = {
   "/setores": "layers",
   "/cidades": "pin",
   "/fichas": "clipboard",
-  "/fichas/online": "clipboard",
   "/tribos": "flag",
   "/evangelizacao": "users",
   "/financeiro": "coin",
@@ -43,7 +42,7 @@ function ativo(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 
-// com itens aninhados (/fichas e /fichas/online), só o mais específico fica marcado
+// com itens aninhados (ex.: /fichas e uma subrota no menu), só o mais específico fica marcado
 function itemAtivo(pathname: string, hrefs: readonly string[]) {
   return hrefs.filter((h) => ativo(pathname, h)).sort((a, b) => b.length - a.length)[0] ?? null;
 }

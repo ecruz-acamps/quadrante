@@ -42,7 +42,7 @@ async function corpoJson(req: Request): Promise<unknown> {
 // fora de uma requisição do Next (nos testes) revalidar e "after" não existem: ignora
 function revalidarFichas() {
   try {
-    for (const p of ["/fichas", "/fichas/online", "/fichas/nucleos", "/"]) revalidatePath(p);
+    for (const p of ["/fichas", "/fichas/nucleos", "/"]) revalidatePath(p);
   } catch {
     /* sem requisição */
   }
