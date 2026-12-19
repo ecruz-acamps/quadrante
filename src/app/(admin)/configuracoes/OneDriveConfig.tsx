@@ -29,7 +29,7 @@ export default function OneDriveConfig({ configurado, conta, pasta, aviso }: Pro
       {msg && <p className={`text-sm ${msg[1] ? "text-green-700" : "text-[var(--signal)]"}`}>{msg[0]}</p>}
       <p className="text-xs text-[var(--ink-soft)]/70">
         Status: {conta ? <>conectado como <strong>{conta}</strong></> : "não conectado"}
-        {!configurado && <> · falta configurar o aplicativo na aba <a href="#microsoft" className="underline">Microsoft</a></>}
+        {!configurado && <> · falta configurar o aplicativo na aba <a href="/configuracoes?aba=microsoft" className="underline">Microsoft</a></>}
       </p>
 
       <div className="flex flex-wrap gap-2">
