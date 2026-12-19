@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole, getMissaoAtiva } from "@/lib/auth";
 import { db } from "@/lib/db";
 import CercoPublicoToggle from "./CercoPublicoToggle";
@@ -20,19 +21,164 @@ import { entraConfigurado } from "@/lib/microsoftAuth";
 import { resumoHaAtual } from "@/lib/haEstado";
 import { lerInfoHa } from "@/lib/auxiliarHa";
 import AltaDisponibilidade from "./AltaDisponibilidade";
+import AbaPeloEnderecoAntigo from "./AbaPeloEnderecoAntigo";
+
+// Cada aba é um endereço (/configuracoes?aba=…) e a página mostra e carrega só a escolhida: antes era uma tela única,
+// longa, e o menu do alto só rolava até a seção.
+const ABAS = [
+  { id: "backup", nome: "Backup", titulo: "Backup" },
+  { id: "acesso", nome: "Acesso", titulo: "Acesso pela internet (Cloudflare)" },
+  { id: "alta-disponibilidade", nome: "Alta disponibilidade", titulo: "Alta disponibilidade" },
+  { id: "microsoft", nome: "Microsoft", titulo: "Microsoft Entra (login e OneDrive)" },
+  { id: "atualizacao", nome: "Atualização", titulo: "Atualização do sistema" },
+  { id: "exportacao", nome: "Exportação", titulo: "Exportação (Excel)" },
+  { id: "prefichas", nome: "Pré-fichas", titulo: "Pré-fichas (fila de espera)" },
+  { id: "app-nucleos", nome: "App dos núcleos", titulo: "App dos núcleos" },
+  { id: "discord", nome: "Alertas (Discord)", titulo: "Alertas no Discord" },
+] as const;
+type Aba = (typeof ABAS)[number]["id"];
 
 export default async function ConfiguracoesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ onedrive?: string }>;
+  searchParams: Promise<{ onedrive?: string; aba?: string }>;
 }) {
   await requireRole("SUPER");
-  const { onedrive } = await searchParams;
-  const integracao = await db.integracaoOneDrive.findUnique({ where: { id: 1 } });
+  const { onedrive, aba: abaPedida } = await searchParams;
+  const aba: Aba = ABAS.find((a) => a.id === abaPedida)?.id ?? "backup";
+  const atual = ABAS.find((a) => a.id === aba)!;
+
+  return (
+    <div className="max-w-2xl">
+      <h1 className="page-title mb-6">Configurações</h1>
+      {!abaPedida && <AbaPeloEnderecoAntigo abas={ABAS.map((a) => a.id)} />}
+
+      <nav aria-label="Seções das configurações" className="flex flex-wrap gap-x-5 gap-y-1 mb-6 text-sm border-b border-[var(--line)]">
+        {ABAS.map((a) => (
+          <Link
+            key={a.id}
+            href={`/configuracoes?aba=${a.id}`}
+            aria-current={a.id === aba ? "page" : undefined}
+            className={`-mb-px whitespace-nowrap border-b-2 px-1 pb-2 ${
+              a.id === aba
+                ? "border-[var(--sky)] font-medium text-[var(--ink)]"
+                : "border-transparent text-[var(--ink-soft)]/70 hover:text-[var(--ink)]"
+            }`}
+          >
+            {a.nome}
+          </Link>
+        ))}
+      </nav>
+
+      <section id={aba}>
+        <h2 className="font-medium text-[var(--ink)] mb-3">{atual.titulo}</h2>
+        {aba === "backup" && <AbaBackup aviso={onedrive} />}
+        {aba === "microsoft" && <AbaMicrosoft />}
+        {aba === "acesso" && <AbaAcesso />}
+        {aba === "alta-disponibilidade" && <AbaAltaDisponibilidade />}
+        {aba === "atualizacao" && <AbaAtualizacao />}
+        {aba === "exportacao" && <AbaExportacao />}
+        {aba === "prefichas" && <AbaPrefichas />}
+        {aba === "app-nucleos" && <AbaNucleos />}
+        {aba === "discord" && <AbaDiscord />}
+      </section>
+    </div>
+  );
+}
+
+async function AbaBackup({ aviso: onedrive }: { aviso?: string }) {
+  const [integracao, missao] = await Promise.all([db.integracaoOneDrive.findUnique({ where: { id: 1 } }), getMissaoAtiva()]);
+  return (
+    <>
+      <div className="card p-4">
+        <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
+          Baixa uma cópia completa do banco de dados no estado atual. Guarde o arquivo em
+          um local seguro (ex: seu computador ou um serviço de nuvem).
+        </p>
+        <a
+          href="/api/backup"
+          className="inline-block rounded px-4 py-2 bg-[var(--brass)] text-[var(--ink)] font-medium"
+        >
+          Baixar backup
+        </a>
+      </div>
+
+      <div className="card p-4 mt-4">
+        <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
+          <strong>Levar para um servidor novo:</strong> baixa o sistema completo (banco + configurações) em um único arquivo.
+          No servidor novo, abra a tela <code>/restaurar</code>, escolha este arquivo e clique em Restaurar (sem senha).
+          O arquivo contém as chaves do sistema: apague-o depois de usar.
+        </p>
+        <a
+          href="/api/backup?completo=1"
+          className="inline-block rounded px-4 py-2 border border-[var(--sky)] text-[var(--ink)] font-medium"
+        >
+          Baixar para levar a outro servidor
+        </a>
+      </div>
+
+      {missao && (
+        <div className="card p-4 mt-4">
+          <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
+            Controla se o link público do Cerco de Jericó (<code>/cerco/{missao.cercoSlug}</code>)
+            aceita novas inscrições. Ao tirar do ar, quem acessar o link vê um aviso de
+            &quot;inscrições encerradas&quot; — o resto do app continua funcionando normalmente.
+          </p>
+          <p className="text-xs text-[var(--ink-soft)]/60 mb-4">
+            Status: {missao.cercoPublicado ? "publicado" : "fora do ar"}
+          </p>
+          <CercoPublicoToggle missaoId={missao.id} cercoPublicado={missao.cercoPublicado} />
+        </div>
+      )}
+
+      <div id="onedrive">
+        <OneDriveConfig
+          configurado={entraConfigurado()}
+          conta={integracao?.conta ?? null}
+          pasta={integracao?.raizId ? { nome: integracao.raizNome ?? "pasta escolhida", url: integracao.raizUrl } : null}
+          aviso={onedrive}
+        />
+      </div>
+    </>
+  );
+}
+
+function AbaMicrosoft() {
+  return (
+    <EntraConfig
+      tenantId={process.env.ENTRA_TENANT_ID ?? ""}
+      clientId={process.env.ENTRA_CLIENT_ID ?? ""}
+      temSegredo={Boolean(process.env.ENTRA_CLIENT_SECRET)}
+      urlLogin={process.env.ENTRA_REDIRECT_URI ?? ""}
+      urlOneDrive={process.env.ONEDRIVE_REDIRECT_URI ?? ""}
+      sugestao={urlsSugeridas(process.env.TUNEL_HOSTNAME)}
+    />
+  );
+}
+
+async function AbaAcesso() {
   const tunel = await lerStatusTunel();
-  const [atualizacao, disponivel] = await Promise.all([lerStatusAtualizacao(), verificarDisponivel()]);
-  const missao = await getMissaoAtiva();
+  return (
+    <TunelCloudflare disponivel={tunel.disponivel} ativo={tunel.ativo} hostname={process.env.TUNEL_HOSTNAME ?? null} />
+  );
+}
+
+async function AbaAltaDisponibilidade() {
   const [ha, infoHa] = await Promise.all([resumoHaAtual(), lerInfoHa()]);
+  return (
+    <AltaDisponibilidade info={infoHa} resumo={infoHa?.papel ? ha : null} hostname={process.env.TUNEL_HOSTNAME ?? null} />
+  );
+}
+
+async function AbaAtualizacao() {
+  const [atualizacao, disponivel] = await Promise.all([lerStatusAtualizacao(), verificarDisponivel()]);
+  return (
+    <AtualizarSistema inicial={atualizacao} disponivel={disponivel} />
+  );
+}
+
+async function AbaExportacao() {
+  const missao = await getMissaoAtiva();
   const ocultas = await db.pessoa.findMany({
     where: { ocultarNaExportacao: true },
     select: { id: true, nome: true },
@@ -46,163 +192,49 @@ export default async function ConfiguracoesPage({
       })
     : [];
   const candidatas = servosAtivos.map((s) => ({ id: s.pessoa.id, nome: s.pessoa.nome, setor: s.setor }));
-
   return (
-    <div className="max-w-2xl">
-      <h1 className="page-title mb-6">Configurações</h1>
+    <ExportacaoOculta ocultas={ocultas} candidatas={candidatas} />
+  );
+}
 
-      <nav className="flex gap-4 mb-6 text-sm border-b border-[var(--line)]">
-        <a href="#backup" className="px-1 pb-2 border-b-2 border-[var(--sky)] text-[var(--ink)] font-medium">
-          Backup
-        </a>
-        <a href="#acesso" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Acesso
-        </a>
-        <a href="#alta-disponibilidade" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Alta disponibilidade
-        </a>
-        <a href="#microsoft" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Microsoft
-        </a>
-        <a href="#atualizacao" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Atualização
-        </a>
-        <a href="#exportacao" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Exportação
-        </a>
-        <a href="#prefichas" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Pré-fichas
-        </a>
-        <a href="#app-nucleos" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          App dos núcleos
-        </a>
-        <a href="#discord" className="px-1 pb-2 text-[var(--ink-soft)]/70 hover:text-[var(--ink)]">
-          Alertas (Discord)
-        </a>
-      </nav>
+async function AbaPrefichas() {
+  return (
+    <>
+      <PrefichasConfig
+        url={process.env.PREFICHAS_URL ?? ""}
+        temChave={Boolean(process.env.PREFICHAS_CHAVE)}
+        missoes={await db.missao.findMany({ select: { id: true, nome: true }, orderBy: { id: "desc" } })}
+        inicio={missaoInicialPrefichas()}
+      />
+      <FotosPrefichas
+        configurada={prefichasConfigurada()}
+        ultima={await db.sincronizacaoFotos
+          .findUnique({ where: { id: 1 } })
+          .then((u) => (u ? { em: u.em.toISOString(), fotos: u.fotos, erro: u.erro } : null))}
+      />
+    </>
+  );
+}
 
-      <section id="backup" className="scroll-mt-4">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Backup</h2>
+function AbaNucleos() {
+  return (
+    <NucleosAppConfig ligado={Boolean(process.env.NUCLEOS_API_CHAVE)} endereco={process.env.NUCLEOS_APP_URL ?? ""} />
+  );
+}
 
-        <div className="card p-4">
-          <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
-            Baixa uma cópia completa do banco de dados no estado atual. Guarde o arquivo em
-            um local seguro (ex: seu computador ou um serviço de nuvem).
-          </p>
-          <a
-            href="/api/backup"
-            className="inline-block rounded px-4 py-2 bg-[var(--brass)] text-[var(--ink)] font-medium"
-          >
-            Baixar backup
-          </a>
-        </div>
-
-        <div className="card p-4 mt-4">
-          <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
-            <strong>Levar para um servidor novo:</strong> baixa o sistema completo (banco + configurações) em um único arquivo.
-            No servidor novo, abra a tela <code>/restaurar</code>, escolha este arquivo e clique em Restaurar (sem senha).
-            O arquivo contém as chaves do sistema: apague-o depois de usar.
-          </p>
-          <a
-            href="/api/backup?completo=1"
-            className="inline-block rounded px-4 py-2 border border-[var(--sky)] text-[var(--ink)] font-medium"
-          >
-            Baixar para levar a outro servidor
-          </a>
-        </div>
-
-        {missao && (
-          <div className="card p-4 mt-4">
-            <p className="text-sm text-[var(--ink-soft)]/80 mb-4">
-              Controla se o link público do Cerco de Jericó (<code>/cerco/{missao.cercoSlug}</code>)
-              aceita novas inscrições. Ao tirar do ar, quem acessar o link vê um aviso de
-              &quot;inscrições encerradas&quot; — o resto do app continua funcionando normalmente.
-            </p>
-            <p className="text-xs text-[var(--ink-soft)]/60 mb-4">
-              Status: {missao.cercoPublicado ? "publicado" : "fora do ar"}
-            </p>
-            <CercoPublicoToggle missaoId={missao.id} cercoPublicado={missao.cercoPublicado} />
-          </div>
-        )}
-
-        <section id="onedrive" className="scroll-mt-4">
-          <OneDriveConfig
-            configurado={entraConfigurado()}
-            conta={integracao?.conta ?? null}
-            pasta={integracao?.raizId ? { nome: integracao.raizNome ?? "pasta escolhida", url: integracao.raizUrl } : null}
-            aviso={onedrive}
-          />
-        </section>
-      </section>
-
-      <section id="microsoft" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Microsoft Entra (login e OneDrive)</h2>
-        <EntraConfig
-          tenantId={process.env.ENTRA_TENANT_ID ?? ""}
-          clientId={process.env.ENTRA_CLIENT_ID ?? ""}
-          temSegredo={Boolean(process.env.ENTRA_CLIENT_SECRET)}
-          urlLogin={process.env.ENTRA_REDIRECT_URI ?? ""}
-          urlOneDrive={process.env.ONEDRIVE_REDIRECT_URI ?? ""}
-          sugestao={urlsSugeridas(process.env.TUNEL_HOSTNAME)}
-        />
-      </section>
-
-      <section id="acesso" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Acesso pela internet (Cloudflare)</h2>
-        <TunelCloudflare disponivel={tunel.disponivel} ativo={tunel.ativo} hostname={process.env.TUNEL_HOSTNAME ?? null} />
-      </section>
-
-      <section id="alta-disponibilidade" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Alta disponibilidade</h2>
-        <AltaDisponibilidade info={infoHa} resumo={infoHa?.papel ? ha : null} hostname={process.env.TUNEL_HOSTNAME ?? null} />
-      </section>
-
-      <section id="atualizacao" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Atualização do sistema</h2>
-        <AtualizarSistema inicial={atualizacao} disponivel={disponivel} />
-      </section>
-
-      <section id="exportacao" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Exportação (Excel)</h2>
-        <ExportacaoOculta ocultas={ocultas} candidatas={candidatas} />
-      </section>
-
-      <section id="prefichas" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Pré-fichas (fila de espera)</h2>
-        <PrefichasConfig
-          url={process.env.PREFICHAS_URL ?? ""}
-          temChave={Boolean(process.env.PREFICHAS_CHAVE)}
-          missoes={await db.missao.findMany({ select: { id: true, nome: true }, orderBy: { id: "desc" } })}
-          inicio={missaoInicialPrefichas()}
-        />
-        <FotosPrefichas
-          configurada={prefichasConfigurada()}
-          ultima={await db.sincronizacaoFotos
-            .findUnique({ where: { id: 1 } })
-            .then((u) => (u ? { em: u.em.toISOString(), fotos: u.fotos, erro: u.erro } : null))}
-        />
-      </section>
-
-      <section id="app-nucleos" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">App dos núcleos</h2>
-        <NucleosAppConfig ligado={Boolean(process.env.NUCLEOS_API_CHAVE)} endereco={process.env.NUCLEOS_APP_URL ?? ""} />
-      </section>
-
-      <section id="discord" className="scroll-mt-4 mt-10">
-        <h2 className="font-medium text-[var(--ink)] mb-3">Alertas no Discord</h2>
-        <DiscordConfig
-          canais={CANAIS.map((c) => {
-            const destino = destinoDoCanal(c.id);
-            return {
-              id: c.id,
-              nome: c.nome,
-              descricao: c.descricao,
-              atual: webhookMascarado(process.env[c.env]),
-              destino: destino && destino !== c.id ? canal(destino).nome : null,
-            };
-          })}
-        />
-      </section>
-    </div>
+function AbaDiscord() {
+  return (
+    <DiscordConfig
+      canais={CANAIS.map((c) => {
+        const destino = destinoDoCanal(c.id);
+        return {
+          id: c.id,
+          nome: c.nome,
+          descricao: c.descricao,
+          atual: webhookMascarado(process.env[c.env]),
+          destino: destino && destino !== c.id ? canal(destino).nome : null,
+        };
+      })}
+    />
   );
 }
