@@ -79,7 +79,6 @@ test("rotaPermitidaServoSecretaria: só servos, formação, tribos e fichas (e s
   }
 });
 
-test("secretaria entra na conferência das fichas online e na selfie", () => {
-  for (const ok of ["/fichas/online", "/fichas/online/7", "/api/fichas/online/7/selfie"]) assert.ok(rotaPermitidaServoSecretaria(ok), ok);
-  assert.ok(ROTAS_SERVO_SECRETARIA.some(([r]) => r === "/fichas/online"));
+test("secretaria vê a selfie e o PDF da ficha online dentro de Fichas", () => {
+  for (const ok of ["/api/fichas/online/7/selfie", "/api/fichas/online/7/pdf", "/fichas"]) assert.ok(rotaPermitidaServoSecretaria(ok), ok);
 });
