@@ -155,6 +155,7 @@ export async function aprovarCandidatoServir(_prev: unknown, formData: FormData)
     setor: texto(formData, "setor"),
     pessoaId: pessoaIdRaw ? Number(pessoaIdRaw) : null,
     codigoLiberacao: texto(formData, "codigoLiberacao").trim() || null,
+    role: acesso.usuario.role,
   });
   if (!r.ok && "conflito" in r) return { ...r, conflito: semMotivoSePreciso(r.conflito, acesso.usuario.role) };
   if (r.ok) {

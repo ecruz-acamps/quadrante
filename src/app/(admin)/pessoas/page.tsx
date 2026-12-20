@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { geladeirasAtivas } from "@/lib/geladeira";
+import { bloqueiosDe } from "@/lib/bloqueio";
 import { dataBR } from "@/lib/geladeiraRegras";
 
 export default async function PessoasPage({
@@ -26,6 +27,7 @@ export default async function PessoasPage({
   });
 
   const naGeladeira = await geladeirasAtivas(pessoas.map((p) => p.id));
+  const bloqueados = await bloqueiosDe(pessoas.map((p) => p.id));
 
   return (
     <div>
@@ -55,6 +57,7 @@ export default async function PessoasPage({
               <tr key={p.id}>
                 <td className="px-4 py-2">
                   {p.nome}
+                  {bloqueados.has(p.id) && <span className="ml-2 whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[0.65rem] font-semibold text-red-800">⛔ bloqueado</span>}
                   {naGeladeira.has(p.id) && (
                     <span className="ml-2 whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[0.65rem] font-semibold text-sky-900">
                       🧊 até {dataBR(naGeladeira.get(p.id)!.ate)}

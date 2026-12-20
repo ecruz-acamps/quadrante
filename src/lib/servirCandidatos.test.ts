@@ -214,6 +214,28 @@ test("geladeira: aprovar pede o código; sem escolher o cadastro existente, não
   assert.equal(await db.servo.count({ where: { missaoId: mi.id, pessoaId: pessoa.id } }), 1);
 });
 
+test("bloqueada para sempre: não é aprovada nem com o cadastro, nem como pessoa nova, nem com código; desbloqueada passa", async () => {
+  const mi = await novaMissao();
+  const pessoa = await db.pessoa.create({
+    data: { nome: "Bloqueado Para Sempre", cpf: "529.982.247-25", bloqueadaEm: new Date(), bloqueadaPor: "Super", bloqueioMotivo: "falta grave" },
+  });
+  await m.registrarCandidato(db, { missaoId: mi.id, fixos: fixos({ cpf: "52998224725", nome: "Outro Nome Qualquer" }), respostas: [] });
+  const c = await db.candidato.findFirstOrThrow({ where: { missaoId: mi.id } });
+  // como pessoa nova, pelo mesmo CPF
+  const novo = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: null, codigoLiberacao: null, role: "ADMIN" });
+  assert.match(!novo.ok && "erro" in novo ? novo.erro : "", /bloqueado\(a\).*Motivo: falta grave/);
+  // com o cadastro e até com um código válido: continua recusado (o bloqueio não tem liberação)
+  await db.liberacaoConflitoServo.create({ data: { pessoaId: pessoa.id, missaoId: mi.id, codigo: "515151", expiraEm: new Date(Date.now() + 60_000) } });
+  const comCodigo = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: pessoa.id, codigoLiberacao: "515151", role: "COORDENADOR" });
+  assert.equal(comCodigo.ok, false);
+  assert.doesNotMatch(!comCodigo.ok && "erro" in comCodigo ? comCodigo.erro : "", /falta grave/); // motivo só para SUPER/ADMIN
+  assert.equal(await db.servo.count({ where: { missaoId: mi.id } }), 0);
+  // desbloqueada: aprova normalmente
+  await db.pessoa.update({ where: { id: pessoa.id }, data: { bloqueadaEm: null, bloqueadaPor: null, bloqueioMotivo: null } });
+  const ok = await m.aprovarCandidato(db, c.id, { setor: "TROPA", pessoaId: pessoa.id, codigoLiberacao: null });
+  assert.equal(ok.ok, true);
+});
+
 test("geladeira vencida ou retirada não bloqueia", async () => {
   const { checarConflitoServo } = await import("./conflitoServo");
   const mi = await novaMissao();
