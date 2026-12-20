@@ -41,3 +41,28 @@ test("moverNaOrdem: não passa o primeiro/último nem atravessa a função", () 
   assert.equal(moverNaOrdem(setor, 4, "descer"), null);
   assert.equal(moverNaOrdem(setor, 99, "subir"), null);
 });
+
+const c = (id: number, nome: string, ordem: number | null, confirmado: boolean, status = "ATIVO", funcao = "INTEGRANTE") => ({
+  id,
+  funcao,
+  ordem,
+  confirmado,
+  status,
+  pessoa: { nome },
+});
+
+test("quem deu Sim sobe para o topo da função, em ordem alfabética; o resto segue as setas", () => {
+  const setor = [c(1, "Zeca", 1, false), c(2, "Bia", 2, true), c(3, "Ana", 3, false), c(4, "Ângela", 4, true), c(5, "Duda", null, true, "ATIVO", "COORDENADOR")];
+  assert.deepEqual([...setor].sort(compararServos).map((x) => x.pessoa.nome), ["Duda", "Ângela", "Bia", "Zeca", "Ana"]);
+});
+
+test("confirmado que recusou/desistiu não conta como Sim", () => {
+  assert.deepEqual([c(1, "Ana", 1, false), c(2, "Bia", 2, true, "RECUSOU")].sort(compararServos).map((x) => x.pessoa.nome), ["Ana", "Bia"]);
+});
+
+test("moverNaOrdem: setas só entre quem ainda não deu Sim", () => {
+  const setor = [c(1, "Bia", 1, true), c(2, "Caio", 2, false), c(3, "Davi", 3, false)];
+  assert.equal(moverNaOrdem(setor, 1, "descer"), null); // quem deu Sim não se move
+  assert.equal(moverNaOrdem(setor, 2, "subir"), null); // não passa por cima de quem deu Sim
+  assert.deepEqual(moverNaOrdem(setor, 3, "subir")?.map((x) => x.id), [1, 3, 2]);
+});
