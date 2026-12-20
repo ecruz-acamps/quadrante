@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { edicaoDe } from "@/lib/missoes";
 import { ROTULO_SITUACAO, serviu, situacaoParticipacao } from "@/lib/serviu";
 import GeladeiraPainel from "./GeladeiraPainel";
+import BloqueioPainel from "./BloqueioPainel";
+import { podeBloquear, podeVerMotivoBloqueio } from "@/lib/bloqueioRegras";
 import FotoPessoa from "../../FotoPessoa";
 import { mesmaPessoa } from "@/lib/posEncontrosRegras";
 import { COR_TRIBO_HEX, MESES } from "@/lib/constants";
@@ -132,6 +134,22 @@ export default async function FichaPessoaPage({
           })
         )}
       </div>
+
+      <BloqueioPainel
+        pessoaId={pessoa.id}
+        nome={pessoa.nome}
+        podeBloquear={podeBloquear(usuario.role)}
+        bloqueio={
+          pessoa.bloqueadaEm
+            ? {
+                motivo: podeVerMotivoBloqueio(usuario.role) ? pessoa.bloqueioMotivo : null,
+                por: podeVerMotivoBloqueio(usuario.role) ? pessoa.bloqueadaPor : null,
+                em: pessoa.bloqueadaEm.toISOString(),
+              }
+            : null
+        }
+        ativaEm={participacoes.filter((s) => s.status === "ATIVO" && !s.missao.encerradaEm).map((s) => `${s.missao.nome} (${s.setor})`)}
+      />
 
       <GeladeiraPainel
         pessoaId={pessoa.id}

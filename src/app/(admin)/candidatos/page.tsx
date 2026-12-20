@@ -6,6 +6,7 @@ import { ligarConjuges } from "@/lib/servirConjuge";
 import { listarPerguntasAtivas } from "@/lib/servirPerguntasDb";
 import { lerRespostas, naoFezAcampamento, type RespostaSalva } from "@/lib/servirRespostas";
 import { geladeirasAtivas } from "@/lib/geladeira";
+import { bloqueadaPorCpfOuNome, mensagemBloqueio } from "@/lib/bloqueioRegras";
 import { lideresDaMissaoAnterior } from "@/lib/conflitoServo";
 import { podeVerMotivoGeladeira } from "@/lib/geladeiraRegras";
 import LinhaCandidato from "./LinhaCandidato";
@@ -44,6 +45,12 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
     const p = pessoasGel.find(mesmaPessoa(c));
     const g = p && geladeiras.get(p.id);
     return g ? { ate: g.ate, motivo: veMotivo ? g.motivo : null } : null;
+  };
+  // candidatos bloqueados para sempre (mesmo CPF ou nome): aprovar é recusado
+  const bloqueadas = await db.pessoa.findMany({ where: { bloqueadaEm: { not: null } }, select: { id: true, nome: true, cpf: true, bloqueioMotivo: true } });
+  const bloqueioDo = (c: { cpf: string; nome: string }) => {
+    const p = bloqueadaPorCpfOuNome(bloqueadas, c.cpf, c.nome);
+    return p ? mensagemBloqueio({ nome: p.nome, motivo: p.bloqueioMotivo }, usuario.role) : null;
   };
   // candidatos que foram LÍDER na missão anterior do mesmo tipo: aprovar pede a liberação do padre
   const lideresAnt = await lideresDaMissaoAnterior(missao.id);
@@ -170,6 +177,7 @@ export default async function CandidatosPage({ searchParams }: { searchParams: P
                 criadoEm: c.criadoEm.toISOString(),
                 respostas,
                 geladeira: geladeiraDo(c),
+                bloqueio: bloqueioDo(c),
                 liderAnterior: liderAnteriorDo(c),
                 conjuge: par ? { id: par.id, nome: par.nome } : null,
               }}

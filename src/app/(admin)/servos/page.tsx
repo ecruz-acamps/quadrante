@@ -3,6 +3,7 @@ import FotoPessoa from "../FotoPessoa";
 import { sincronizarFotosSeVencida } from "@/lib/fotosPrefichas";
 import Link from "next/link";
 import { geladeirasAtivas } from "@/lib/geladeira";
+import { bloqueiosDe } from "@/lib/bloqueio";
 import { dataBR } from "@/lib/geladeiraRegras";
 import { requireUser, getMissaoAtiva, getMissoesPermitidas } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -105,6 +106,7 @@ export default async function ServosPage({
   });
   const missoesPorPessoa = new Map(contagens.map((c) => [c.pessoaId, c._count]));
   const naGeladeira = await geladeirasAtivas(servos.map((s) => s.pessoaId));
+  const bloqueados = await bloqueiosDe(servos.map((s) => s.pessoaId));
 
   const grupos = new Map<string, typeof servos>();
   for (const nomeSetor of setores.map((se) => se.nome)) {
@@ -267,6 +269,11 @@ export default async function ServosPage({
                           >
                             {s.pessoa.celular}
                           </a>
+                        )}
+                        {bloqueados.has(s.pessoaId) && (
+                          <Link href={`/pessoas/${s.pessoaId}#bloqueio`} title="Bloqueado(a) para sempre pelo SUPER: não pode mais ser chamado(a)" className="whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[0.65rem] font-semibold text-red-800">
+                            ⛔ bloqueado
+                          </Link>
                         )}
                         {naGeladeira.has(s.pessoaId) && (
                           <Link href={`/pessoas/${s.pessoaId}#geladeira`} title={`Na geladeira até ${dataBR(naGeladeira.get(s.pessoaId)!.ate)}`} className="whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[0.65rem] font-semibold text-sky-900">

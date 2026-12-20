@@ -50,6 +50,7 @@ import { gerarCodigo6Digitos, checarConflitoServo, semMotivoSePreciso } from "./
 import { posEncontrosPendentes, posEncontrosPendentesDaPessoa } from "./posEncontros";
 import { mensagemPosEncontros } from "./posEncontrosRegras";
 import { geladeirasAtivas } from "./geladeira";
+import { recusaPorBloqueio, recusaPorBloqueioCpfOuNome } from "./bloqueio";
 import { dataBR, MENSAGEM_DIRETOR, podeVerMotivoGeladeira, textoGeladeira } from "./geladeiraRegras";
 import { validarELiberarCodigo } from "./liberacaoConflito";
 import { alertar, notificarQuadrante } from "./notificacoes";
@@ -444,6 +445,9 @@ export async function adicionarServoRapido(formData: FormData) {
   // trava dos pós-encontros: neocampista de missão ainda não encerrada não serve (sem código de liberação)
   const pos = await posEncontrosPendentesDaPessoa(pessoaId);
   if (pos) return { error: mensagemPosEncontros(pos.missaoNome) };
+  // bloqueada para sempre pelo SUPER: não entra (sem código de liberação)
+  const bloqueio = await recusaPorBloqueio(pessoaId, usuario.role);
+  if (bloqueio) return { error: bloqueio };
 
   const conflito = await checarConflitoServo(pessoaId, missaoId);
   if (conflito) {
@@ -529,7 +533,8 @@ export async function chamarEvangelizacao(missaoOrigemId: number, missaoDestinoI
       continue;
     }
 
-    const conflito = (await posEncontrosPendentesDaPessoa(pessoa.id)) ?? (await checarConflitoServo(pessoa.id, missaoDestinoId));
+    const conflito =
+      (await posEncontrosPendentesDaPessoa(pessoa.id)) ?? (await recusaPorBloqueio(pessoa.id, "SUPER")) ?? (await checarConflitoServo(pessoa.id, missaoDestinoId));
     if (conflito) {
       comConflito++;
       continue;
@@ -561,6 +566,9 @@ export async function criarServo(_prevState: unknown, formData: FormData) {
   if (status === "ATIVO") {
     const pos = await posEncontrosPendentes({ nome, cpf: s("cpf") });
     if (pos) return { error: mensagemPosEncontros(pos.missaoNome) };
+    // cadastrar de novo não escapa do bloqueio: mesmo CPF ou nome de uma pessoa bloqueada
+    const bloqueio = await recusaPorBloqueioCpfOuNome(s("cpf"), nome, usuario.role);
+    if (bloqueio) return { error: bloqueio };
     const candidatos = await db.pessoa.findMany({ where: { nome } });
     let conflitoEncontrado: { pessoaId: number; conflito: NonNullable<Awaited<ReturnType<typeof checarConflitoServo>>> } | null = null;
     for (const candidato of candidatos) {
@@ -629,6 +637,8 @@ export async function atualizarServo(_prevState: unknown, formData: FormData) {
   if (status === "ATIVO" && servo.status !== "ATIVO") {
     const pos = await posEncontrosPendentesDaPessoa(servo.pessoaId);
     if (pos) return { error: mensagemPosEncontros(pos.missaoNome) };
+    const bloqueio = await recusaPorBloqueio(servo.pessoaId, usuario.role);
+    if (bloqueio) return { error: bloqueio };
     const conflito = await checarConflitoServo(servo.pessoaId, servo.missaoId);
     if (conflito) {
       const codigo = s("codigoLiberacao");
@@ -830,6 +840,8 @@ export async function repescarServo(servoId: number, novoSetor: string) {
   const servo = await db.servo.findUnique({ where: { id: servoId }, include: { pessoa: { select: { nome: true } } } });
   if (!servo) return { error: "Servo não encontrado." } as const;
   if (servo.status !== "DESISTIU") return { error: "Este servo não está como desistente." } as const;
+  const bloqueio = await recusaPorBloqueio(servo.pessoaId, usuario.role);
+  if (bloqueio) return { error: bloqueio } as const;
   const gelRep = await geladeirasAtivas([servo.pessoaId]);
   const g = gelRep.get(servo.pessoaId);
   if (g) {
@@ -900,6 +912,8 @@ export async function marcarStatusServo(servoId: number, status: string, motivo?
   if (status === "ATIVO") {
     const atual = await db.servo.findUnique({ where: { id: servo.id }, select: { status: true, pessoaId: true } });
     if (atual && atual.status !== "ATIVO" && (await geladeirasAtivas([atual.pessoaId])).size) return { error: MENSAGEM_DIRETOR } as const;
+    const bloqueio = atual && atual.status !== "ATIVO" ? await recusaPorBloqueio(atual.pessoaId, usuario.role) : null;
+    if (bloqueio) return { error: bloqueio } as const;
   }
 
   const atualizado = await db.servo.update({

@@ -27,6 +27,7 @@ export type CandidatoView = {
   criadoEm: string;
   respostas: RespostaSalva[];
   geladeira: { ate: string; motivo: string | null } | null;
+  bloqueio: string | null; // mensagem do bloqueio para sempre (aprovar é recusado)
   liderAnterior: string | null; // nome da missão anterior do mesmo tipo em que foi LÍDER
   conjuge: { id: number; nome: string } | null;
 };
@@ -78,7 +79,7 @@ export default function LinhaCandidato({
   const outras = c.respostas.length;
   const impedido = naoFezAcampamento(c.respostas);
   return (
-    <div className={`card p-4 space-y-2 ${impedido ? "border border-[var(--signal)]/50" : c.geladeira || c.liderAnterior ? "border border-[var(--signal)]/50" : ""}`} id={`candidato-${c.id}`}>
+    <div className={`card p-4 space-y-2 ${impedido || c.bloqueio ? "border border-[var(--signal)]/50" : c.geladeira || c.liderAnterior ? "border border-[var(--signal)]/50" : ""}`} id={`candidato-${c.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium text-[var(--ink)]">
@@ -97,8 +98,8 @@ export default function LinhaCandidato({
             <>
               <button
                 type="button"
-                disabled={!c.disponivel || impedido || pending}
-                title={impedido ? AVISO_NAO_FEZ_ACAMPAMENTO : undefined}
+                disabled={!c.disponivel || impedido || Boolean(c.bloqueio) || pending}
+                title={c.bloqueio ?? (impedido ? AVISO_NAO_FEZ_ACAMPAMENTO : undefined)}
                 onClick={abrirPainel}
                 className="btn-primary px-3 py-1.5"
               >
@@ -116,6 +117,12 @@ export default function LinhaCandidato({
           )}
         </div>
       </div>
+
+      {c.bloqueio && (
+        <p role="alert" className="rounded bg-red-100 px-3 py-2 text-sm font-medium text-red-800">
+          {c.bloqueio}
+        </p>
+      )}
 
       {c.geladeira && (
         <p role="alert" className="rounded bg-[var(--signal-soft)] px-3 py-2 text-sm font-medium text-[var(--signal)]">

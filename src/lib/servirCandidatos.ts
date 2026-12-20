@@ -5,6 +5,7 @@ import { checarConflitoServo } from "./conflitoServo";
 import { posEncontrosPendentes, posEncontrosPendentesDaPessoa } from "./posEncontros";
 import { mensagemPosEncontros } from "./posEncontrosRegras";
 import { geladeiraPorCpfOuNome } from "./geladeira";
+import { bloqueadaPorCpfOuNome, mensagemBloqueio } from "./bloqueioRegras";
 import { validarELiberarCodigo } from "./liberacaoConflito";
 import type { DadosFixos, RespostaSalva } from "./servirRespostas";
 
@@ -114,7 +115,7 @@ export type ResultadoAprovar =
 export async function aprovarCandidato(
   db: PrismaClient,
   candidatoId: number,
-  o: { setor: string; pessoaId: number | null; codigoLiberacao: string | null }
+  o: { setor: string; pessoaId: number | null; codigoLiberacao: string | null; role?: string }
 ): Promise<ResultadoAprovar> {
   const c = await db.candidato.findUnique({ where: { id: candidatoId } });
   if (!c) return { ok: false, erro: "Candidato não encontrado." };
@@ -128,6 +129,10 @@ export async function aprovarCandidato(
   // trava dos pós-encontros (pelo CPF/nome da inscrição e pelo cadastro escolhido)
   const pos = (await posEncontrosPendentes({ nome: c.nome, cpf: c.cpf })) ?? (pessoaId !== null ? await posEncontrosPendentesDaPessoa(pessoaId) : null);
   if (pos) return { ok: false, erro: mensagemPosEncontros(pos.missaoNome) };
+  // bloqueada para sempre pelo SUPER: o cadastro escolhido, ou uma pessoa bloqueada com o mesmo CPF ou nome
+  const bloqueadas = await db.pessoa.findMany({ where: { bloqueadaEm: { not: null } }, select: { id: true, nome: true, cpf: true, bloqueioMotivo: true } });
+  const bloqueada = bloqueadas.find((p) => p.id === pessoaId) ?? bloqueadaPorCpfOuNome(bloqueadas, c.cpf, c.nome);
+  if (bloqueada) return { ok: false, erro: mensagemBloqueio({ nome: bloqueada.nome, motivo: bloqueada.bloqueioMotivo }, o.role ?? "ADMIN") };
   // aprovar como pessoa nova não pode escapar da geladeira: com o mesmo CPF ou nome, tem que escolher o cadastro existente
   if (pessoaId === null && (await geladeiraPorCpfOuNome(c.cpf, c.nome))) {
     return { ok: false, erro: "Esta pessoa está na geladeira. Escolha o cadastro dela em “pessoas parecidas” (vai pedir o código de liberação)." };

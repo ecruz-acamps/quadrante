@@ -139,6 +139,10 @@ model Pessoa {
   aniversario String?
   ocultarNaExportacao Boolean @default(false) // some dos Excels exportados (Configurações → Exportação)
   somentePadrePregador Boolean @default(false) // cadastrada pelo Novo servo: só serve em DIRETOR ESPIRITUAL ou CONDUÇÃO/PREGADOR (o SUPER pode liberar)
+  // bloqueada para sempre pelo SUPER: nunca mais entra como servo (nem com código de liberação); só o SUPER desbloqueia
+  bloqueadaEm    DateTime?
+  bloqueadaPor   String?
+  bloqueioMotivo String?
 
   servos Servo[]
   liberacoesConflito LiberacaoConflitoServo[]
