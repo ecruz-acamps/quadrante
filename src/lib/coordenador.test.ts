@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statusValido, podeMarcarServo, dadosDoStatus, normalizarRole, camisetaValida, podeUsarEvangelizacao, rotaPermitidaServoSecretaria, ROTAS_SERVO_SECRETARIA, MOTIVO_MAX } from "./coordenador";
+import { statusValido, podeMarcarServo, dadosDoStatus, normalizarRole, camisetaValida, podeUsarEvangelizacao, rotaPermitidaServoSecretaria, ROTAS_SERVO_SECRETARIA, MOTIVO_MAX, erroDoMotivo } from "./coordenador";
 
 test("statusValido aceita só os três status exatos", () => {
   for (const s of ["ATIVO", "RECUSOU", "DESISTIU"]) assert.equal(statusValido(s), true);
@@ -81,4 +81,14 @@ test("rotaPermitidaServoSecretaria: só servos, formação, tribos e fichas (e s
 
 test("secretaria vê a selfie e o PDF da ficha online dentro de Fichas", () => {
   for (const ok of ["/api/fichas/online/7/selfie", "/api/fichas/online/7/pdf", "/fichas"]) assert.ok(rotaPermitidaServoSecretaria(ok), ok);
+});
+
+test("erroDoMotivo: Não e Desistiu exigem justificativa; Sim não", () => {
+  assert.equal(erroDoMotivo("ATIVO"), null);
+  assert.equal(erroDoMotivo("RECUSOU", "viagem"), null);
+  assert.equal(erroDoMotivo("DESISTIU", "  doença "), null);
+  for (const m of [undefined, null, "", "   ", "ab"]) {
+    assert.match(erroDoMotivo("RECUSOU", m) ?? "", /não vai servir/);
+    assert.match(erroDoMotivo("DESISTIU", m) ?? "", /desistiu/);
+  }
 });
