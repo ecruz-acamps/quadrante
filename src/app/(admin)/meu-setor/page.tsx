@@ -26,7 +26,7 @@ export default async function MeuSetorPage() {
     where: { missaoId: missao.id, setor },
     include: { pessoa: { include: { foto: { select: { versao: true } } } } },
   });
-  servos.sort(compararServos); // a mesma ordem do Quadrante de Servos (função, depois as setas)
+  servos.sort(compararServos); // a mesma ordem do Quadrante de Servos (função; quem deu "Sim" por nome; depois as setas)
 
   return (
     <div className="max-w-4xl">

@@ -23,7 +23,7 @@ import { Icon } from "./icons";
 import MoverServo from "./MoverServo";
 import OrdemServo from "./OrdemServo";
 import { normalizarBusca } from "@/lib/busca";
-import { compararServos } from "@/lib/ordemServos";
+import { compararServos, deuSim, trocaveis } from "@/lib/ordemServos";
 
 // colunas da lista de servos no desktop (a largura é do card, via container query; abaixo disso vira card)
 // Ações: Chamar, Editar, Disse sim, Disse não, Desistiu e Excluir quebram em duas linhas dentro da coluna
@@ -117,7 +117,7 @@ export default async function ServosPage({
     if (!grupos.has(s.setor)) grupos.set(s.setor, []);
     grupos.get(s.setor)!.push(s);
   }
-  // dentro de cada setor: COORDENADOR -> AUXILIAR -> APOIO -> INTEGRANTE, depois a ordem das setas (ou por nome)
+  // dentro de cada setor: COORDENADOR -> AUXILIAR -> APOIO -> INTEGRANTE; em cada função quem já deu "Sim" (por nome), depois a ordem das setas
   for (const lista of grupos.values()) {
     lista.sort(compararServos);
   }
@@ -242,13 +242,14 @@ export default async function ServosPage({
                   >
                     <div className="col-span-2 flex min-w-0 items-center gap-3 @4xl:col-span-1">
                       <MoverServo servoId={s.id} nome={s.pessoa.nome} setorAtual={s.setor} />
-                      {!q && (
-                        // com busca a lista mostra só parte do setor: as setas ficam para a lista inteira
+                      {!q && !deuSim(s) && (
+                        // com busca a lista mostra só parte do setor: as setas ficam para a lista inteira.
+                        // Quem já deu "Sim" fica no topo da função em ordem alfabética, sem setas.
                         <OrdemServo
                           servoId={s.id}
                           nome={s.pessoa.nome}
-                          podeSubir={i > 0 && lista[i - 1].funcao === s.funcao}
-                          podeDescer={i < lista.length - 1 && lista[i + 1].funcao === s.funcao}
+                          podeSubir={i > 0 && trocaveis(lista[i - 1], s)}
+                          podeDescer={i < lista.length - 1 && trocaveis(s, lista[i + 1])}
                         />
                       )}
                       <FotoPessoa pessoaId={s.pessoaId} nome={s.pessoa.nome} versao={s.pessoa.foto?.versao} tamanho={40} />

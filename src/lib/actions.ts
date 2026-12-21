@@ -711,7 +711,7 @@ export async function moverOrdemServo(servoId: number, direcao: "subir" | "desce
   if (!servo || servo.status !== "ATIVO") return { error: "Servo não encontrado." } as const;
   const setor = await db.servo.findMany({
     where: { missaoId: servo.missaoId, setor: servo.setor, status: "ATIVO" },
-    select: { id: true, funcao: true, ordem: true, pessoa: { select: { nome: true } } },
+    select: { id: true, funcao: true, ordem: true, confirmado: true, status: true, pessoa: { select: { nome: true } } },
   });
   const nova = moverNaOrdem(setor, servoId, direcao);
   if (!nova) return { ok: true } as const; // já é o primeiro/último da função
