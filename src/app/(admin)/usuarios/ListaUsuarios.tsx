@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { excluirUsuario } from "@/lib/actions";
 import CriarUsuarioForm from "./CriarUsuarioForm";
 
-export default async function UsuariosPage() {
+// Lista e cadastro de usuários: aba "Usuários" de Configurações (/configuracoes?aba=usuarios). A página chama
+// requireRole("SUPER") antes de mostrar a aba; aqui o usuário logado só serve para não oferecer "Excluir" a ele mesmo.
+export default async function ListaUsuarios() {
   const atual = await requireRole("SUPER");
   const usuarios = await db.usuario.findMany({
     orderBy: { nome: "asc" },
@@ -13,9 +15,7 @@ export default async function UsuariosPage() {
   const setores = (await db.setor.findMany({ orderBy: { nome: "asc" } })).map((s) => s.nome);
 
   return (
-    <div className="max-w-2xl">
-      <h1 className="page-title mb-6">Usuários</h1>
-
+    <>
       <div className="card divide-y divide-[var(--line)] mb-8">
         {usuarios.map((u) => (
           <div key={u.id} className="p-4 flex items-center justify-between">
@@ -53,6 +53,6 @@ export default async function UsuariosPage() {
 
       <h2 className="font-bold mb-3">Novo usuário</h2>
       <CriarUsuarioForm missoes={missoes} setores={setores} />
-    </div>
+    </>
   );
 }

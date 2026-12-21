@@ -22,6 +22,8 @@ import { resumoHaAtual } from "@/lib/haEstado";
 import { lerInfoHa } from "@/lib/auxiliarHa";
 import AltaDisponibilidade from "./AltaDisponibilidade";
 import AbaPeloEnderecoAntigo from "./AbaPeloEnderecoAntigo";
+import ListaMissoes from "../missoes/ListaMissoes";
+import ListaUsuarios from "../usuarios/ListaUsuarios";
 
 // Cada aba é um endereço (/configuracoes?aba=…) e a página mostra e carrega só a escolhida: antes era uma tela única,
 // longa, e o menu do alto só rolava até a seção.
@@ -35,6 +37,9 @@ const ABAS = [
   { id: "prefichas", nome: "Pré-fichas", titulo: "Pré-fichas (fila de espera)" },
   { id: "app-nucleos", nome: "App dos núcleos", titulo: "App dos núcleos" },
   { id: "discord", nome: "Alertas (Discord)", titulo: "Alertas no Discord" },
+  // antes eram itens do menu lateral (/missoes e /usuarios, que agora trazem para cá)
+  { id: "missoes", nome: "Missões", titulo: "Missões" },
+  { id: "usuarios", nome: "Usuários", titulo: "Usuários" },
 ] as const;
 type Aba = (typeof ABAS)[number]["id"];
 
@@ -49,7 +54,7 @@ export default async function ConfiguracoesPage({
   const atual = ABAS.find((a) => a.id === aba)!;
 
   return (
-    <div className="max-w-2xl">
+    <div className={aba === "missoes" ? "max-w-3xl" : "max-w-2xl"}>
       <h1 className="page-title mb-6">Configurações</h1>
       {!abaPedida && <AbaPeloEnderecoAntigo abas={ABAS.map((a) => a.id)} />}
 
@@ -81,6 +86,8 @@ export default async function ConfiguracoesPage({
         {aba === "prefichas" && <AbaPrefichas />}
         {aba === "app-nucleos" && <AbaNucleos />}
         {aba === "discord" && <AbaDiscord />}
+        {aba === "missoes" && <ListaMissoes />}
+        {aba === "usuarios" && <ListaUsuarios />}
       </section>
     </div>
   );

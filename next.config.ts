@@ -29,6 +29,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/fichas/online", destination: "/fichas", permanent: false },
       { source: "/fichas/online/:id", destination: "/fichas", permanent: false },
+      // Missões e Usuários viraram abas de Configurações (a edição de cada um continua em /missoes/:id e /usuarios/:id)
+      { source: "/missoes", destination: "/configuracoes?aba=missoes", permanent: false },
+      { source: "/usuarios", destination: "/configuracoes?aba=usuarios", permanent: false },
     ];
   },
   async headers() {

@@ -78,8 +78,8 @@ Itens do menu lateral do painel administrativo:
 | **Fotos dos servos** | A **foto da conta** de cada pessoa no sistema de **pré-fichas** aparece no **Quadrante de Servos** (no lugar das iniciais; clique para ampliar), na **ficha da pessoa**, no **Meu setor** do coordenador e na busca do **Adicionar servo**. A pessoa é encontrada pelo **CPF**; sem CPF aqui, pelo **nome igual e o mesmo telefone**, e só quando uma única conta casa (a ficha da pessoa avisa quando veio pelo nome e telefone). As fotos ficam guardadas no Quadrante (JPEG de até 300 KB) e se atualizam sozinhas a cada 6 horas, em segundo plano, quando alguém abre o Quadrante de Servos; em **Configurações › Pré-fichas › Fotos dos servos** dá para **Atualizar fotos agora**. Quem troca a foto nas pré-fichas tem a nova baixada; quem tira, some daqui. O coordenador só vê as fotos do próprio setor. Precisa das **pré-fichas 2.44.0** ou mais nova. |
 | **Estatísticas** | Números gerais e comparativos entre edições. |
 | **Possíveis Duplicatas** | Detecta pessoas cadastradas duas vezes; permite ignorar falsos positivos. |
-| **Missões** | Cria e edita acampamentos (tipo, ano, valores, link do Cerco, mês). A lista começa na **ordem automática** (por tipo e da edição mais nova para a mais antiga; sem número no nome vai para o fim) e pode ser arrumada à mão com ⤒ ↑ ↓ ⤓; a mesma ordem vale para **Trocar missão**. Missões criadas depois aparecem no topo; **Voltar para a ordem automática** desfaz. |
-| **Usuários** | Contas do sistema e quais missões cada uma enxerga. |
+| **Missões** (aba de Configurações) | Cria e edita acampamentos (tipo, ano, valores, link do Cerco, mês). A lista começa na **ordem automática** (por tipo e da edição mais nova para a mais antiga; sem número no nome vai para o fim) e pode ser arrumada à mão com ⤒ ↑ ↓ ⤓; a mesma ordem vale para **Trocar missão**. Missões criadas depois aparecem no topo; **Voltar para a ordem automática** desfaz. |
+| **Usuários** (aba de Configurações) | Contas do sistema e quais missões cada uma enxerga. |
 | **Configurações** | Liga/desliga o Cerco público, configura os **canais do Discord** que recebem os alertas e concentra os **backups** (download do banco e conexão com o **OneDrive**, que guarda as fichas preenchidas e o backup diário). |
 
 ### Perfis de acesso
@@ -278,7 +278,7 @@ Um único registro de aplicativo no Entra serve para o login e para o OneDrive.
 
 O login com Microsoft só funciona pelo endereço `https://` (a Microsoft não aceita retorno em HTTP fora de `localhost`);
 na rede local, entre com e-mail e senha. Usuário novo que entra pela Microsoft vira ADMIN sem missões, até um SUPER
-liberar em **Usuários**, como era com o Google.
+liberar em **Configurações → Usuários**, como era com o Google.
 
 ### Fichas no OneDrive
 
@@ -481,14 +481,14 @@ disponibilidade** (só SUPER); guia completo em `docs/alta-disponibilidade.md`.
 
 ## Operação do dia a dia
 
-- **Nova missão:** menu Missões → criar (tipo, ano, valores, link do Cerco). Depois troque a missão ativa no
+- **Nova missão:** Configurações → aba Missões → criar (tipo, ano, valores, link do Cerco). Depois troque a missão ativa no
   seletor do topo do menu lateral.
 - **Montar o quadrante:** Quadrante de Servos → **+ Novo servo**, ou **Adicionar servo** em cada setor (só pessoas já cadastradas; alguém novo entra pela
   **Inscrição de servos**). O **+ Novo servo** (pessoa nova direto no quadrante) é só para os **padres** (DIRETOR ESPIRITUAL) e o
   **pregador** (CONDUÇÃO/PREGADOR); quem é cadastrado por ali fica marcado e **só pode ficar nesses dois setores** em qualquer missão (Editar servo, arrastar e Adicionar servo recusam outro setor; só o SUPER libera). Na atualização, quem já estava no Quadrante só como padre/pregador também fica marcado. Para
   reaproveitar a equipe anterior, use **Comparar com outra edição** e arraste os nomes para os setores.
 - **Exportar:** **Exportar Excel** no Quadrante (missão ativa); o dashboard do Cerco também exporta a escala.
-- **Usuários:** menu Usuários; perfis ADMIN só veem as missões que você liberar.
+- **Usuários:** Configurações → aba Usuários; perfis ADMIN só veem as missões que você liberar.
 - **Cerco público:** ligue/desligue em Configurações; o link é `/cerco/<slug da missão>`.
 - **Manutenção num servidor:** Configurações › Alta disponibilidade › **Alternar servidor** passa o sistema para o
   outro; depois da manutenção, alterne de volta do mesmo jeito.
