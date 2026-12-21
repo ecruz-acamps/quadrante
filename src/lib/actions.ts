@@ -9,7 +9,7 @@ import { after } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { createSession, destroySession, requireUser, requireRole, requireCoordenador, setMissaoAtiva } from "./auth";
-import { statusValido, podeMarcarServo, dadosDoStatus, normalizarRole, camisetaValida } from "./coordenador";
+import { statusValido, podeMarcarServo, dadosDoStatus, erroDoMotivo, normalizarRole, camisetaValida } from "./coordenador";
 import { podeAcessarMissao, acessoRegistros, exigirMissao, exigirRegistros } from "./autorizacao";
 import { ehSetorLideres } from "./setorLideres";
 import { nucleoAceito, NUCLEOS } from "./nucleos";
@@ -900,6 +900,8 @@ export async function marcarStatusServo(servoId: number, status: string, motivo?
   const { usuario, setor, missaoIds } = await requireCoordenador();
   if (!Number.isSafeInteger(servoId) || servoId <= 0 || servoId > 2147483647) return { error: "Servo inválido." } as const;
   if (!statusValido(status)) return { error: "Status inválido." } as const;
+  const semMotivo = erroDoMotivo(status, typeof motivo === "string" ? motivo : null);
+  if (semMotivo) return { error: semMotivo } as const;
 
   const servo = await db.servo.findUnique({
     where: { id: servoId },

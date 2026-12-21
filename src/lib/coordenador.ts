@@ -18,6 +18,15 @@ export function podeMarcarServo(
   return servo.setor === coordenador.setor && coordenador.missaoIds.includes(servo.missaoId);
 }
 
+export const MOTIVO_MIN = 3;
+
+// "Não" e "Desistiu" pedem justificativa (o coordenador não marca sem dizer o porquê); "Sim" não pede
+export function erroDoMotivo(status: StatusServo, motivo?: string | null): string | null {
+  if (status === "ATIVO") return null;
+  if ((motivo ?? "").trim().length >= MOTIVO_MIN) return null;
+  return status === "RECUSOU" ? "Escreva por que a pessoa não vai servir." : "Escreva por que a pessoa desistiu.";
+}
+
 // único conjunto de campos que a ação do coordenador pode gravar
 export function dadosDoStatus(status: StatusServo, motivo?: string | null) {
   const texto = (motivo ?? "").trim().slice(0, MOTIVO_MAX) || null;
