@@ -33,12 +33,14 @@ const NAV_ICONE: Record<string, string> = {
   "/estatisticas": "chart",
   "/duplicatas": "copy",
   "/duplicatas-telefone": "copy",
-  "/missoes": "star",
-  "/usuarios": "key",
   "/configuracoes": "settings",
 };
 
+// a edição de uma missão ou de um usuário (/missoes/:id, /usuarios/:id) fica sob Configurações, onde estão as listas
+const SOB_CONFIGURACOES = ["/missoes/", "/usuarios/"];
+
 function ativo(pathname: string, href: string) {
+  if (href === "/configuracoes" && SOB_CONFIGURACOES.some((p) => pathname.startsWith(p))) return true;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 

@@ -15,7 +15,7 @@ export default async function Home() {
         <h1 className="page-title mb-4">Bem-vindo ao Quadrante</h1>
         <p>
           Nenhuma missão cadastrada ainda.{" "}
-          <Link className="btn-link" href="/missoes">
+          <Link className="btn-link" href="/configuracoes?aba=missoes">
             Crie a primeira missão
           </Link>
           .

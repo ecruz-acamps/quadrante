@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { criarMissao, selecionarMissao } from "@/lib/actions";
 import { TIPOS_MISSAO, MESES } from "@/lib/constants";
-import { requireRole } from "@/lib/auth";
 import ExcluirMissaoButton from "./ExcluirMissaoButton";
 import { missaoNaIntegracao, prefichasConfigurada } from "@/lib/prefichas";
 import { sincronizarMissaoAction } from "./actionsPrefichas";
@@ -15,8 +14,9 @@ const BOTOES_ORDEM = [
   ["fim", "⤓", "Mover para o fim"],
 ] as const;
 
-export default async function MissoesPage() {
-  await requireRole("SUPER");
+// Lista e cadastro de missões: aba "Missões" de Configurações (/configuracoes?aba=missoes). A página chama
+// requireRole("SUPER") antes de mostrar a aba.
+export default async function ListaMissoes() {
   const missoes = ordenarMissoes(
     await db.missao.findMany({ include: { _count: { select: { servos: true, neocampistas: true } } } }),
   );
@@ -24,8 +24,7 @@ export default async function MissoesPage() {
   const integrada = prefichasConfigurada();
 
   return (
-    <div className="max-w-3xl">
-      <h1 className="page-title mb-2">Missões</h1>
+    <>
       <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-[var(--ink-soft)]/80">
         <span className="flex-1 min-w-[16rem]">
           {ordemManual
@@ -134,6 +133,6 @@ export default async function MissoesPage() {
         <input name="cercoMaxPorHorario" type="number" min={1} max={200} step={1} placeholder="Vagas por hora no Cerco (15)" className="input" />
         <button className="btn-primary px-4 py-2 col-span-2">Criar missão</button>
       </form>
-    </div>
+    </>
   );
 }

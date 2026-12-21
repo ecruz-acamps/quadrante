@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -16,7 +17,10 @@ export default async function EditarUsuarioPage({ params }: { params: Promise<{ 
 
   return (
     <div className="max-w-2xl">
-      <h1 className="page-title mb-6">Editar usuário</h1>
+      <Link href="/configuracoes?aba=usuarios" className="btn-link text-sm">
+        ← Configurações · Usuários
+      </Link>
+      <h1 className="page-title mt-2 mb-6">Editar usuário</h1>
       <EditarUsuarioForm
         usuario={{
           id: usuario.id,
