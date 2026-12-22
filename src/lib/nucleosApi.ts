@@ -13,8 +13,14 @@ import { FICHA_ONLINE_LIBERADA, numeroFicha, textoConferencia } from "./fichaOnl
 import { gravarNeocampistaDaFicha } from "./fichaOnlineConfirmar";
 import { enviarPdfFichaOnline } from "./fichaOnlinePdf";
 import {
-  autorNoQuadrante, chaveDoCabecalho, lerAutor, lerFichaRecebida, lerNumeros, lerRota, planoNumeros, type Autor,
+  autorNoQuadrante, chaveDoCabecalho, lerAutor, lerFichaRecebida, lerNumeros, lerPagamento, lerRota, planoNumeros, situacaoComConferido, type Autor,
 } from "./nucleosApiRegras";
+import { enviarComprovante, removerComprovante, situacaoPermitida } from "./comprovante";
+import { oneDrive, type Arquivos } from "./oneDrive";
+
+// o OneDrive dos comprovantes (nos testes, um falso)
+let oneDriveTeste: Arquivos | null = null;
+export const usarOneDriveDeTeste = (od: Arquivos | null) => (oneDriveTeste = od);
 
 export const nucleosApiConfigurada = () => Boolean(process.env.NUCLEOS_API_CHAVE);
 
@@ -110,6 +116,7 @@ export async function responderNucleos(req: Request, partes: string[]): Promise<
   if (corpo === undefined) return erro("Corpo do pedido inválido.", 400);
 
   if (rota.tipo === "numeros") return receberNumeros(missao, corpo);
+  if (rota.tipo === "pagamento") return receberPagamento(missao, rota.numero, corpo);
   const autor = lerAutor(req.headers.get("x-nucleos-usuario"), req.headers.get("x-nucleos-conta"));
   if (!autor) return erro("Falta o nome de quem aprovou a ficha (X-Nucleos-Usuario).", 400);
   return receberFicha(missao, rota.numero, corpo, autor);
@@ -166,7 +173,12 @@ async function receberNumeros(missao: MissaoApi, corpo: unknown) {
     return { numero, desistencia: d ? { motivo: d.motivo, desistiuEm: d.desistiuEm, desistiuPor: d.desistiuPor } : null };
   });
   if (plano.criar.length || plano.apagar.length || plano.atualizar.length) revalidarFichas();
-  return json({ ok: true, liberadas, usadasNoPapel });
+  // fichas do app que estão "OK - PAGO" aqui (a secretaria conferiu, ou o núcleo pelo app): o app mostra como pagas
+  const doApp = await db.fichaOnline.findMany({ where: { missaoId: missao.id, status: "CONFIRMADA", neocampistaId: { not: null } }, select: { neocampistaId: true } });
+  const pagas = (
+    await db.neocampista.findMany({ where: { id: { in: doApp.map((f) => f.neocampistaId!) }, situacao: "OK" }, select: { numero: true }, orderBy: { numero: "asc" } })
+  ).map((f) => f.numero);
+  return json({ ok: true, liberadas, usadasNoPapel, pagas });
 }
 
 // ---------- migração das fichas online criadas aqui ----------
@@ -278,4 +290,49 @@ async function receberFicha(missao: MissaoApi, numero: number, corpo: unknown, a
     });
   }
   return json({ ok: true, numero, neocampistaId: r.neocampistaId, jaRecebida });
+}
+
+// ---------- pagamento: comprovante do WhatsApp e "pagamento conferido" pelo núcleo ----------
+// O comprovante vai para o OneDrive como o enviado à mão em Fichas (pagamento vira PIX); o conferido do núcleo põe a
+// ficha pendente em "OK - PAGO" (e desfeito, volta). Responde se a ficha está paga aqui.
+async function receberPagamento(missao: MissaoApi, numero: number, corpo: unknown) {
+  const p = lerPagamento(corpo);
+  if ("erro" in p) return erro(p.erro, 400);
+  const linha = await db.fichaOnline.findUnique({ where: { missaoId_numero: { missaoId: missao.id, numero } }, select: { status: true, neocampistaId: true } });
+  if (linha?.status !== "CONFIRMADA" || !linha.neocampistaId) return erro(`A ficha nº ${numeroFicha(numero)} ainda não chegou aqui.`, 404);
+  const id = linha.neocampistaId;
+  let f = await db.neocampista.findUniqueOrThrow({ where: { id } });
+
+  const trocar = p.comprovante && p.comprovante.id !== f.comprovanteApp;
+  const tirar = !p.comprovante && f.comprovanteApp !== null; // só tira o que veio do app (não o enviado à mão aqui)
+  if (trocar || tirar) {
+    if (!(await db.integracaoOneDrive.findUnique({ where: { id: 1 }, select: { id: true } })) && !oneDriveTeste) {
+      return erro("O OneDrive não está conectado no Quadrante: o comprovante fica para depois.", 503);
+    }
+    const od = oneDriveTeste ?? oneDrive(db);
+    try {
+      if (trocar) {
+        if (!f.pagamento) await db.neocampista.update({ where: { id }, data: { pagamento: "PIX" } });
+        await enviarComprovante(id, `comprovante-whatsapp${p.comprovante!.extensao}`, p.comprovante!.arquivo, db, od);
+        await db.neocampista.update({ where: { id }, data: { comprovanteApp: p.comprovante!.id } });
+      } else {
+        await removerComprovante(id, db, od);
+        await db.neocampista.update({ where: { id }, data: { comprovanteApp: null } });
+      }
+    } catch (e) {
+      return erro(`O comprovante não foi para o OneDrive: ${(e as Error).message ?? "erro"}`.slice(0, 300), 502);
+    }
+    f = await db.neocampista.findUniqueOrThrow({ where: { id } });
+  }
+
+  const antes = Boolean(f.pagamentoConferidoApp), agora = Boolean(p.conferido);
+  if (antes !== agora || (agora && f.pagamentoConferidoAppPor !== p.conferido!.por)) {
+    const situacao = situacaoPermitida(f.pagamento, situacaoComConferido(f.situacao, antes, agora), Boolean(f.comprovanteItemId));
+    f = await db.neocampista.update({
+      where: { id },
+      data: { situacao, pagamentoConferidoApp: p.conferido?.em ?? null, pagamentoConferidoAppPor: p.conferido?.por ?? null },
+    });
+  }
+  revalidarFichas();
+  return json({ ok: true, pago: f.situacao === "OK" });
 }

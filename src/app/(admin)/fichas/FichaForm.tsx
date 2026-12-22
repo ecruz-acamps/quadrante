@@ -215,6 +215,14 @@ export default function FichaForm({ ficha, missaoId }: { ficha?: Neocampista; mi
           />
         </div>
       )}
+      {/* vindos do app dos núcleos: comprovante mandado pelo WhatsApp e o "pagamento conferido" do núcleo */}
+      {ficha && (ficha.comprovanteApp || ficha.pagamentoConferidoApp) && (
+        <p className="col-span-2 md:col-span-3 text-xs text-[var(--ink)]/70">
+          {ficha.comprovanteApp && temComprovante ? "Comprovante recebido pelo WhatsApp, no app dos núcleos. " : ""}
+          {ficha.pagamentoConferidoApp &&
+            `Pagamento conferido pelo núcleo (${ficha.pagamentoConferidoAppPor ?? "núcleo"}) em ${new Date(ficha.pagamentoConferidoApp).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}.`}
+        </p>
+      )}
       {!ficha && bloqueiaOk && (
         <p className="col-span-2 md:col-span-3 rounded border border-[var(--sky)]/40 bg-[var(--sky)]/10 px-3 py-2 text-xs text-[var(--ink)]">
           Pagamento por <strong>PIX</strong>: a ficha fica <strong>PENDENTE</strong> até o comprovante ser enviado. Salve a ficha e
