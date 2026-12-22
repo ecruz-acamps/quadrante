@@ -55,7 +55,8 @@ export type Rota =
   | { tipo: "numeros"; missaoId: number }
   | { tipo: "ficha"; missaoId: number; numero: number }
   | { tipo: "migracao"; missaoId: number }
-  | { tipo: "selfieMigracao"; missaoId: number; numero: number };
+  | { tipo: "selfieMigracao"; missaoId: number; numero: number }
+  | { tipo: "pagamento"; missaoId: number; numero: number };
 
 const inteiro = (v: string | undefined) => (/^\d{1,9}$/.test(v ?? "") ? Number(v) : NaN);
 
@@ -71,11 +72,12 @@ export function lerRota(metodo: string, partes: string[]): Rota | null | "metodo
     const missaoId = inteiro(mId);
     if (partes.length === 3 && b === "numeros") rota = { tipo: "numeros", missaoId };
     else if (partes.length === 4 && b === "fichas" && inteiro(num) > 0) rota = { tipo: "ficha", missaoId, numero: inteiro(num) };
+    else if (partes.length === 5 && b === "fichas" && inteiro(num) > 0 && c === "pagamento") rota = { tipo: "pagamento", missaoId, numero: inteiro(num) };
     else if (partes.length === 3 && b === "migracao") rota = { tipo: "migracao", missaoId };
     else if (partes.length === 5 && b === "migracao" && num === "selfies" && inteiro(c) > 0) rota = { tipo: "selfieMigracao", missaoId, numero: inteiro(c) };
   }
   if (!rota) return null;
-  const escrita = rota.tipo === "numeros" || rota.tipo === "ficha" || rota.tipo === "migracao";
+  const escrita = rota.tipo === "numeros" || rota.tipo === "ficha" || rota.tipo === "migracao" || rota.tipo === "pagamento";
   if ((metodo === "POST") !== escrita) return "metodo";
   return rota;
 }
@@ -194,4 +196,43 @@ export function lerFichaRecebida(corpo: unknown, nucleos: readonly string[]): Fi
   if (!enviadaEm || !aceiteEm || !aprovadaEm) return { erro: "Datas da ficha inválidas." };
   const ipEnvio = typeof c.ipEnvio === "string" ? c.ipEnvio.slice(0, 64) : null;
   return { nucleo: c.nucleo, dados, selfie, enviadaEm, aceiteEm, aprovadaEm, ipEnvio };
+}
+
+// ---------- pagamento da ficha (comprovante recebido pelo WhatsApp do app e "pagamento conferido" pelo núcleo) ----------
+// O app manda o estado inteiro quando ele muda: o comprovante mais recente (ou nenhum) e se o núcleo conferiu.
+export const TAMANHO_MAXIMO_COMPROVANTE_APP = 8 * 1024 * 1024;
+const TIPOS_COMPROVANTE: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "application/pdf": ".pdf" };
+export type PagamentoApp = {
+  comprovante: { id: number; extensao: string; arquivo: Buffer } | null;
+  conferido: { em: Date; por: string } | null;
+};
+export function lerPagamento(corpo: unknown): PagamentoApp | { erro: string } {
+  const c = (corpo ?? {}) as { comprovante?: unknown; conferido?: unknown };
+  let comprovante: PagamentoApp["comprovante"] = null;
+  if (c.comprovante !== null && c.comprovante !== undefined) {
+    const { id, tipo, arquivo } = c.comprovante as Record<string, unknown>;
+    if (!Number.isInteger(id) || (id as number) < 1) return { erro: "Comprovante sem id." };
+    const extensao = TIPOS_COMPROVANTE[String(tipo)];
+    if (!extensao) return { erro: "Tipo de comprovante não aceito (foto ou PDF)." };
+    if (typeof arquivo !== "string" || !arquivo) return { erro: "Comprovante sem o arquivo." };
+    const buf = Buffer.from(arquivo, "base64");
+    if (!buf.length || buf.length > TAMANHO_MAXIMO_COMPROVANTE_APP) return { erro: "Arquivo do comprovante vazio ou grande demais." };
+    comprovante = { id: id as number, extensao, arquivo: buf };
+  }
+  let conferido: PagamentoApp["conferido"] = null;
+  if (c.conferido !== null && c.conferido !== undefined) {
+    const { em, por } = c.conferido as Record<string, unknown>;
+    const data = new Date(String(em));
+    if (Number.isNaN(data.getTime())) return { erro: "Data do pagamento conferido inválida." };
+    conferido = { em: data, por: String(por ?? "Núcleo").slice(0, 120) || "Núcleo" };
+  }
+  return { comprovante, conferido };
+}
+
+// situação da ficha depois do "conferido" do núcleo: conferiu, a pendente vira OK (a regra do PIX sem comprovante vale);
+// desfez, a OK volta para pendente. Cancelada fica como está.
+export function situacaoComConferido(atual: string, conferidoAntes: boolean, conferidoAgora: boolean): string {
+  if (conferidoAgora && !conferidoAntes && atual === "PENDENTE") return "OK";
+  if (!conferidoAgora && conferidoAntes && atual === "OK") return "PENDENTE";
+  return atual;
 }

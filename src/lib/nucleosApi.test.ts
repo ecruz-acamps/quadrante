@@ -213,3 +213,63 @@ test("migração: o app leva as fichas online criadas aqui e depois elas são li
   assert.equal((await pedir(["missoes", String(antigaId), "migracao"], { metodo: "POST" })).status, 409);
   assert.equal((await pedir(["missoes", String(antigaId), "migracao", "selfies", "2"])).status, 409);
 });
+
+test("pagamento: comprovante do WhatsApp vai para o OneDrive e o conferido do núcleo deixa OK - PAGO", async () => {
+  const arquivos = new Map<string, string>();
+  let n = 0;
+  const item = (nome: string) => ({ id: `i${++n}`, driveId: "d", name: nome, webUrl: `https://od/${nome}` });
+  const od: import("./oneDrive").Arquivos = {
+    garantirPasta: async (c) => ({ id: c.join("/"), driveId: "d" }),
+    listar: async () => [],
+    enviar: async (_p, nome) => { const i = item(nome); arquivos.set(i.id, nome); return i; },
+    renomear: async (r, nome) => { arquivos.set(r.id, nome); return { ...item(nome), id: r.id }; },
+    baixar: async () => Buffer.from(""),
+    substituir: async (r) => ({ ...item("x"), id: r.id }),
+    apagar: async (r) => { arquivos.delete(r.id); },
+  };
+  api.usarOneDriveDeTeste(od);
+  const r0 = await pedir(["missoes", String(missaoId), "fichas", "40"], { corpo: ficha({ dados: { ...DADOS, nome: "Beto Pagante", cpf: "39053344705" } }) });
+  assert.equal(r0.status, 200);
+  const caminho = ["missoes", String(missaoId), "fichas", "40", "pagamento"];
+  const neo = () => db.neocampista.findFirstOrThrow({ where: { missaoId, numero: 40 } });
+  const pdf = Buffer.from("%PDF-1.4 teste").toString("base64");
+
+  assert.equal((await pedir(["missoes", String(missaoId), "fichas", "41", "pagamento"], { corpo: { comprovante: null, conferido: null } })).status, 404);
+  assert.equal((await pedir(caminho, { corpo: { comprovante: { id: 5, tipo: "text/html", arquivo: pdf } } })).status, 400);
+  assert.equal((await pedir(caminho, { metodo: "GET" })).status, 405);
+
+  // comprovante: PIX, arquivo no OneDrive; ainda pendente
+  let r = await pedir(caminho, { corpo: { comprovante: { id: 5, tipo: "application/pdf", arquivo: pdf }, conferido: null } });
+  assert.deepEqual(await r.json(), { ok: true, pago: false });
+  let f = await neo();
+  assert.equal(f.pagamento, "PIX");
+  assert.equal(f.comprovanteApp, 5);
+  assert.equal(f.comprovanteNome, "040 - Beto Pagante - PIX.pdf");
+  assert.equal(f.situacao, "PENDENTE");
+  // o mesmo de novo: não reenvia
+  await pedir(caminho, { corpo: { comprovante: { id: 5, tipo: "application/pdf", arquivo: pdf }, conferido: null } });
+  assert.equal(arquivos.size, 1);
+
+  // núcleo conferiu: OK - PAGO, e a sincronização dos números diz que está paga
+  r = await pedir(caminho, { corpo: { comprovante: { id: 5, tipo: "application/pdf", arquivo: pdf }, conferido: { em: "2026-12-22T12:00:00Z", por: "Ana (núcleo)" } } });
+  assert.deepEqual(await r.json(), { ok: true, pago: true });
+  f = await neo();
+  assert.equal(f.situacao, "OK");
+  assert.equal(f.pagamentoConferidoAppPor, "Ana (núcleo)");
+  const s = await (await pedir(["missoes", String(missaoId), "numeros"], { corpo: numeros([[40, "ANGELINA", "APROVADA"]]) })).json();
+  assert.deepEqual(s.pagas, [40]);
+
+  // desfez e tirou o comprovante: volta pendente, sem comprovante
+  r = await pedir(caminho, { corpo: { comprovante: null, conferido: null } });
+  assert.deepEqual(await r.json(), { ok: true, pago: false });
+  f = await neo();
+  assert.equal(f.situacao, "PENDENTE");
+  assert.equal(f.comprovanteItemId, null);
+  assert.equal(f.comprovanteApp, null);
+  assert.equal(arquivos.size, 0);
+
+  // conferido sem comprovante (PIX): a regra do PIX segura em PENDENTE
+  r = await pedir(caminho, { corpo: { comprovante: null, conferido: { em: "2026-12-22T12:00:00Z", por: "Ana" } } });
+  assert.deepEqual(await r.json(), { ok: true, pago: false });
+  api.usarOneDriveDeTeste(null);
+});

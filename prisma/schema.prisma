@@ -224,6 +224,10 @@ model Neocampista {
   comprovanteItemId  String?
   comprovanteNome    String?
   comprovanteUrl     String?
+  // vindos do app dos núcleos: id do comprovante de lá (o que está no OneDrive) e o "pagamento conferido" do núcleo
+  comprovanteApp           Int?
+  pagamentoConferidoApp    DateTime?
+  pagamentoConferidoAppPor String?
 
   missao  Missao  @relation(fields: [missaoId], references: [id])
   tribo   Tribo?  @relation(fields: [triboId], references: [id])
