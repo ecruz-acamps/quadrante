@@ -4,9 +4,9 @@ import { db } from "@/lib/db";
 import { resumoNucleos } from "@/lib/controleNucleos";
 import RecebidasInput from "./RecebidasInput";
 
-// Controle por núcleo: quantas fichas cada núcleo recebeu x quantas já estão cadastradas. Com ficha online na missão,
-// recebeu = fichas online criadas para o núcleo (automático) + fichas de papel com número novo (digitado aqui); sem
-// ficha online, é só o número digitado.
+// Controle por núcleo: quantas fichas cada núcleo recebeu x quantas já estão cadastradas. Com o app dos núcleos na
+// missão, recebeu = os números que o app tem para o núcleo (é lá que se cadastra quantas fichas cada núcleo recebe,
+// online ou de papel): nada é digitado aqui. Missões antigas, sem o app, continuam com o número digitado.
 export default async function ControleNucleosPage() {
   await requireUser();
   const missao = await getMissaoAtiva();
@@ -17,7 +17,7 @@ export default async function ControleNucleosPage() {
     db.neocampista.groupBy({ by: ["nucleo"], where: { missaoId: missao.id }, _count: true }),
     db.fichaOnline.groupBy({ by: ["nucleo", "status"], where: { missaoId: missao.id }, _count: true }),
   ]);
-  const usaOnline = online.length > 0;
+  const usaOnline = online.length > 0 || missao.fichaOnlineNoApp;
   const somar = (filtro: (status: string) => boolean) => {
     const m = new Map<string, number>();
     for (const g of online) if (g.nucleo && filtro(g.status)) m.set(g.nucleo, (m.get(g.nucleo) ?? 0) + g._count);
@@ -25,9 +25,9 @@ export default async function ControleNucleosPage() {
   };
   const semNucleo = online.filter((g) => !g.nucleo).reduce((n, g) => n + g._count, 0);
   const criadasOnline = somar(() => true);
-  const papel = new Map(recebidas.map((r) => [r.nucleo, r.recebidas]));
+  const digitadas = new Map(recebidas.map((r) => [r.nucleo, r.recebidas]));
   const { linhas, total } = resumoNucleos(
-    usaOnline ? new Map([...new Set([...criadasOnline.keys(), ...papel.keys()])].map((n) => [n, (criadasOnline.get(n) ?? 0) + (papel.get(n) ?? 0)])) : papel,
+    usaOnline ? criadasOnline : digitadas,
     new Map(contagem.map((c) => [c.nucleo, c._count])),
     usaOnline ? somar((s) => s === "ENVIADA" || s === "DEVOLVIDA") : undefined,
   );
@@ -42,9 +42,8 @@ export default async function ControleNucleosPage() {
       </div>
       {usaOnline ? (
         <p className="text-sm text-[var(--ink-soft)]/70 mb-4">
-          <strong>Online</strong> é quantas fichas online foram criadas para cada núcleo no app dos núcleos (um número
-          online usado numa ficha de papel continua contando aqui). Em <strong>Papel</strong>, digite só as fichas de papel com número
-          novo, além das online (salva ao sair do campo). <strong>A conferir</strong> são as já preenchidas pelo neocampista e ainda não aprovadas pelo núcleo. <strong>Cadastradas</strong> conta as
+          <strong>Recebeu</strong> vem do app dos núcleos: é quantas fichas foram cadastradas lá para cada núcleo (online
+          ou de papel). Para mudar, ajuste no app. <strong>A conferir</strong> são as já preenchidas pelo neocampista e ainda não aprovadas pelo núcleo. <strong>Cadastradas</strong> conta as
           fichas do núcleo em Fichas (Neocampistas); <strong>Faltam</strong> é a diferença. Vale para a missão {missao.nome}.
         </p>
       ) : (
@@ -68,8 +67,6 @@ export default async function ControleNucleosPage() {
                 <th className="text-left px-4 py-2">Núcleo</th>
                 {usaOnline ? (
                   <>
-                    <th className="text-right px-4 py-2">Online</th>
-                    <th className="text-left px-4 py-2">Papel</th>
                     <th className="text-right px-4 py-2">Recebeu</th>
                     <th className="text-right px-4 py-2">A conferir</th>
                   </>
@@ -92,10 +89,6 @@ export default async function ControleNucleosPage() {
                     </td>
                     {usaOnline ? (
                       <>
-                        <td className="px-4 py-2 text-right font-mono">{criadasOnline.get(l.nucleo) || <span className="text-[var(--ink-soft)]/40">—</span>}</td>
-                        <td className="px-4 py-1.5">
-                          <RecebidasInput missaoId={missao.id} nucleo={l.nucleo} valor={papel.get(l.nucleo) ?? 0} rotulo="Fichas de papel com número novo de" />
-                        </td>
                         <td className="px-4 py-2 text-right font-mono font-semibold">{l.recebidas || <span className="text-[var(--ink-soft)]/40">—</span>}</td>
                         <td className="px-4 py-2 text-right font-mono">
                           {l.aConferir ? (
@@ -138,8 +131,6 @@ export default async function ControleNucleosPage() {
                 <td className="px-4 py-2">Total</td>
                 {usaOnline ? (
                   <>
-                    <td className="px-4 py-2 text-right font-mono">{[...criadasOnline.values()].reduce((a, b) => a + b, 0)}</td>
-                    <td className="px-4 py-2 font-mono">{[...papel.values()].reduce((a, b) => a + b, 0)}</td>
                     <td className="px-4 py-2 text-right font-mono">{total.recebidas}</td>
                     <td className="px-4 py-2 text-right font-mono">{total.aConferir}</td>
                   </>
