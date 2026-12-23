@@ -72,6 +72,7 @@ async function cenario(slug: string) {
     await ficha(1, "PALHOÇA - SC"), await ficha(2, "Palhoça"), await ficha(3, "palhoca"),
     await ficha(4, "São José"), await ficha(5, "SAO JOSE - SC"), await ficha(6, "São José"),
     await ficha(7, "Xyz"), await ficha(8, "São José", "DESISTIU"),
+    await ficha(9, "Palhoça", "PENDENTE"),
   ];
   return { missao, fichas };
 }
@@ -107,7 +108,9 @@ test("aplicarSorteio nunca manda ficha à cidade de um membro, seja qual for a g
     alocadas++;
     assert.ok(!cidadesDaEquipe.get(f.equipeEvangelizacaoId!)!.includes(resolverCidade(f.cidade, mapa)), f.nome);
   }
-  assert.equal(alocadas, 6);
+  assert.equal(alocadas, 7);
+  // PENDENTE (pagamento a confirmar) também recebe visita
+  assert.notEqual(gravadas.find((f) => f.id === fichas[8].id)!.equipeEvangelizacaoId, null);
   // Xyz: pendência, sem equipe; DESISTIU: ignorada
   const xyz = gravadas.find((f) => f.id === fichas[6].id)!;
   assert.equal(xyz.equipeEvangelizacaoId, null);
@@ -143,6 +146,10 @@ test("carregarPainel lista equipes, casas com status, pendências e cidades desc
   assert.equal(p.pendencias[0].motivo, "SEM_CIDADE");
   assert.equal(p.servosSemEquipe.length, 0);
   assert.equal(p.fechada, false);
+  // a ficha PENDENTE aparece numa equipe, marcada como pagamento pendente; as OK não
+  const casas = p.equipes.flatMap((e) => e.casas);
+  assert.deepEqual(casas.filter((c) => c.pagamentoPendente).map((c) => c.numero), [9]);
+  assert.equal(casas.length, 7);
 });
 
 test("distribuição fechada recusa sugestão, sorteio e a própria trava", async () => {
