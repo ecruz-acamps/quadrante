@@ -12,6 +12,11 @@ import {
   type StatusCasa,
 } from "./sorteioCasas";
 
+// Fichas que recebem visita: as pagas (OK) e as com pagamento a confirmar (PENDENTE: PIX sem comprovante, ficha online
+// recém-aprovada). Antes só as OK entravam e as PENDENTE sumiam da Evangelização inteira (nem nas pendências).
+// Situações antigas de importação, como DESISTIU, continuam fora.
+const FICHAS_DA_EVANGELIZACAO = { in: ["OK", "PENDENTE"] };
+
 const SETOR = "EVANGELIZAÇÃO";
 // quem tem uma destas funções no setor não entra no "Sugerir equipes" (ainda pode ser posto numa equipe à mão)
 const FUNCOES_FORA_DA_SUGESTAO = ["COORDENADOR", "AUXILIAR", "APOIO"];
@@ -104,7 +109,7 @@ export async function aplicarSorteio(
   const { mapa, viz } = await carregarMapaCidades();
   const [equipes, fichas, todasEquipes] = await Promise.all([
     equipesParaSorteio(missaoId, mapa),
-    db.neocampista.findMany({ where: { missaoId, situacao: "OK" }, orderBy: { numero: "asc" } }),
+    db.neocampista.findMany({ where: { missaoId, situacao: FICHAS_DA_EVANGELIZACAO }, orderBy: { numero: "asc" } }),
     db.equipeEvangelizacao.findMany({ where: { missaoId }, select: { id: true } }),
   ]);
   const equipeValida = new Set(todasEquipes.map((e) => e.id));
@@ -146,6 +151,7 @@ export type CasaPainel = {
   cidadeTexto: string | null;
   celular: string | null;
   fixada: boolean;
+  pagamentoPendente: boolean;
   status: StatusCasa;
 };
 
@@ -159,7 +165,7 @@ export async function carregarPainel(missaoId: number) {
       orderBy: { id: "asc" },
       include: {
         servos: { where: { status: "ATIVO" }, include: { pessoa: true }, orderBy: { id: "asc" } },
-        casas: { where: { situacao: "OK" }, orderBy: { numero: "asc" } },
+        casas: { where: { situacao: FICHAS_DA_EVANGELIZACAO }, orderBy: { numero: "asc" } },
       },
     }),
     db.servo.findMany({
@@ -167,7 +173,7 @@ export async function carregarPainel(missaoId: number) {
       include: { pessoa: true },
       orderBy: { id: "asc" },
     }),
-    db.neocampista.findMany({ where: { missaoId, situacao: "OK" }, orderBy: { numero: "asc" } }),
+    db.neocampista.findMany({ where: { missaoId, situacao: FICHAS_DA_EVANGELIZACAO }, orderBy: { numero: "asc" } }),
     servosElegiveis(missaoId),
   ]);
   const nomeCidade = new Map(cidades.map((c) => [c.id, c.nome]));
@@ -199,6 +205,7 @@ export async function carregarPainel(missaoId: number) {
         cidadeTexto: f.cidade,
         celular: f.celular,
         fixada: f.casaFixada,
+        pagamentoPendente: f.situacao === "PENDENTE",
         status: validarCasa(sorteio, cidadeId),
       };
     });
@@ -227,6 +234,7 @@ export async function carregarPainel(missaoId: number) {
       nome: f.nome,
       cidadeTexto: f.cidade,
       bairro: f.bairro,
+      pagamentoPendente: f.situacao === "PENDENTE",
       motivo: (resolverCidade(f.cidade, mapa) === null ? "SEM_CIDADE" : "SEM_EQUIPE_PERMITIDA") as
         | "SEM_CIDADE"
         | "SEM_EQUIPE_PERMITIDA",

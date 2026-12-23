@@ -172,6 +172,7 @@ export default async function EvangelizacaoPage() {
                   <span className="flex items-center gap-2">
                     {c.status === "IMPEDIDA" && <Selo texto="Cidade de um membro da equipe!" />}
                     {c.status === "CIDADE_DESCONHECIDA" && <Selo texto="Cidade não reconhecida" />}
+                    {c.pagamentoPendente && <Selo texto="pagamento pendente" perigo={false} />}
                     {c.fixada && <Selo texto="fixada" perigo={false} />}
                     <MoverSelect tipo="casa" id={c.id} atual={e.id} equipes={equipesOpcoes} desabilitado={travada} />
                   </span>
@@ -196,6 +197,7 @@ export default async function EvangelizacaoPage() {
                 </span>
                 <span className="text-xs text-[var(--ink-soft)]/60">{f.cidadeTexto ?? "sem cidade"}</span>
                 <Selo texto={f.motivo === "SEM_CIDADE" ? "Cidade não reconhecida" : "Nenhuma equipe pode visitar"} />
+                {f.pagamentoPendente && <Selo texto="pagamento pendente" perigo={false} />}
                 <MoverSelect tipo="casa" id={f.id} atual={null} equipes={equipesOpcoes} desabilitado={travada} />
               </li>
             ))}
