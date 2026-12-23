@@ -4,6 +4,7 @@ import { decimal } from "@/lib/format";
 import { CORES_TRIBO, COR_TRIBO_HEX as SWATCH } from "@/lib/constants";
 import { removerLiderTribo } from "@/lib/actions";
 import { conflitosNasTribos } from "@/lib/alertasTribo";
+import { NUCLEO_PEQUENO_ATE, mesmoNucleoPequenoNasTribos, nucleosPequenos } from "@/lib/nucleosPequenos";
 import { ehSetorLideres } from "@/lib/setorLideres";
 import AlocarFichaForm from "./AlocarFichaForm";
 import AdicionarLiderForm from "./AdicionarLiderForm";
@@ -61,8 +62,10 @@ export default async function TribosPage() {
   ]);
   const triboDaFicha = new Map<number, number>();
   const nomeDaFicha = new Map<number, string>();
+  const nucleoDaFicha = new Map<number, string | null>();
   for (const t of tribos) for (const n of t.neocampistas) {
     triboDaFicha.set(n.id, t.id);
+    nucleoDaFicha.set(n.id, n.nucleo);
     nomeDaFicha.set(n.id, `#${n.numero} ${n.nome}`);
   }
   // conflitos que já estão nas tribos (alerta cadastrado depois de a ficha entrar na tribo)
@@ -73,6 +76,13 @@ export default async function TribosPage() {
     alertasLider,
   );
   const tribosComConflito = tribos.filter((t) => t.neocampistas.some((n) => conflitos.has(n.id))).map((t) => t.nome);
+  // recomendação (não trava): fichas de núcleo pequeno (até 8 fichas na missão) em tribos diferentes
+  const pequenos = nucleosPequenos([...tribos.flatMap((t) => t.neocampistas), ...fichasSemTribo]);
+  const mesmoNucleo = mesmoNucleoPequenoNasTribos(
+    tribos.flatMap((t) => t.neocampistas.map((n) => ({ id: n.id, numero: n.numero, nome: n.nome, nucleo: n.nucleo, triboId: t.id }))),
+    pequenos,
+  );
+  const tribosMesmoNucleo = tribos.filter((t) => t.neocampistas.some((n) => mesmoNucleo.has(n.id))).map((t) => t.nome);
   function opcoesPara(fichaId: number, triboAtual: number): OpcaoTribo[] {
     const motivos = new Map<number, string[]>();
     const anotar = (triboId: number | undefined, motivo: string) => {
@@ -89,9 +99,12 @@ export default async function TribosPage() {
         if (l) anotar(t.id, `líder ${l.servo.pessoa.nome}`);
       }
     }
+    const nucleo = (nucleoDaFicha.get(fichaId) ?? "").trim();
+    const aviso = (t: (typeof tribos)[number]) =>
+      pequenos.has(nucleo) && t.neocampistas.some((n) => n.id !== fichaId && (n.nucleo ?? "").trim() === nucleo) ? "mesmo núcleo pequeno" : null;
     return tribos
       .filter((t) => t.id !== triboAtual)
-      .map((t) => ({ id: t.id, nome: t.nome, trava: motivos.get(t.id)?.join("; ") ?? null }));
+      .map((t) => ({ id: t.id, nome: t.nome, trava: motivos.get(t.id)?.join("; ") ?? null, aviso: aviso(t) }));
   }
 
   return (
@@ -112,6 +125,20 @@ export default async function TribosPage() {
           <p className="mt-1">
             Tribos: {tribosComConflito.join(", ")}. O motivo aparece ao lado de cada nome, marcado em vermelho. Use{" "}
             <strong>Mover para…</strong> para trocar de tribo (ou remova o alerta em Fichas, se ele estiver errado).
+          </p>
+        </div>
+      )}
+
+      {mesmoNucleo.size > 0 && (
+        <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">
+            Recomendação: {mesmoNucleo.size} {mesmoNucleo.size === 1 ? "ficha de núcleo pequeno divide" : "fichas de núcleos pequenos dividem"} a tribo
+            com alguém do mesmo núcleo
+          </p>
+          <p className="mt-1">
+            Núcleo pequeno é o que tem até {NUCLEO_PEQUENO_ATE} fichas na missão (dá para pôr uma em cada tribo). Não é proibido, mas o recomendado é que essas fichas
+            fiquem em tribos diferentes. Tribos: {tribosMesmoNucleo.join(", ")}. Quem está junto aparece marcado em amarelo; use{" "}
+            <strong>Mover para…</strong> se quiser separar.
           </p>
         </div>
       )}
@@ -210,7 +237,7 @@ export default async function TribosPage() {
                   .map((n) => (
                     <li
                       key={n.id}
-                      className={`px-4 py-2 flex items-start justify-between gap-3 border-t border-[var(--line)] first:border-t-0 ${conflitos.has(n.id) ? "bg-[var(--signal)]/10" : ""}`}
+                      className={`px-4 py-2 flex items-start justify-between gap-3 border-t border-[var(--line)] first:border-t-0 ${conflitos.has(n.id) ? "bg-[var(--signal)]/10" : mesmoNucleo.has(n.id) ? "bg-amber-50" : ""}`}
                     >
                       <span>
                         #{n.numero} {n.nome}
@@ -222,6 +249,9 @@ export default async function TribosPage() {
                             ⚠ Não pode ficar nesta tribo: {motivo}
                           </span>
                         ))}
+                        {mesmoNucleo.has(n.id) && (
+                          <span className="block text-xs text-amber-800">Recomendado separar: {mesmoNucleo.get(n.id)}</span>
+                        )}
                       </span>
                       <MoverCampista fichaId={n.id} opcoes={opcoesPara(n.id, t.id)} />
                     </li>

@@ -16,6 +16,7 @@ import { nucleoAceito, NUCLEOS } from "./nucleos";
 import { erroNumeroPapel } from "./fichaOnlineRegras";
 import { apagarFicha, registrarDesistenciaNeocampista } from "./desistencia";
 import { lerAlvoAlerta, tribosProibidasPorLideres } from "./alertasTribo";
+import { nucleosPequenos, temMesmoNucleoPequeno } from "./nucleosPequenos";
 import { renomearComprovante, situacaoPermitida } from "./comprovante";
 import { oneDrive } from "./oneDrive";
 import { sincronizarFicha, sincronizarMissao } from "./fichaArquivos";
@@ -1349,6 +1350,9 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
   const idadeGlobal = mediaLista(todasFichas.map((f) => f.idade).filter((x): x is number => x != null));
   const pesoGlobal = mediaLista(todasFichas.map((f) => f.peso).filter((x): x is number => x != null));
   const alturaGlobal = mediaLista(todasFichas.map((f) => f.altura).filter((x): x is number => x != null));
+  // núcleos pequenos (até 8 fichas na missão): o recomendado é que as fichas deles fiquem em tribos diferentes
+  const pequenos = nucleosPequenos(todasFichas);
+  const nucleoDe = new Map(todasFichas.map((f) => [f.id, f.nucleo]));
 
   // embaralha e depois alterna sexos (M, F, outros) pra distribuir o sorteio no tempo
   function embaralhar<T>(arr: T[]): T[] {
@@ -1412,7 +1416,13 @@ export async function sortearTribos(_prev: unknown, formData: FormData) {
       return desvio(a) - desvio(b);
     });
 
-    const escolhida = elegiveis[0];
+    // recomendação, não regra: se a melhor tribo já tem alguém do mesmo núcleo pequeno, vai para a próxima que não tenha,
+    // desde que isso não desequilibre o sexo em mais de uma pessoa (senão fica na melhor mesmo, e a tela avisa)
+    const repete = (e: EstadoTribo) => temMesmoNucleoPequeno(ficha.nucleo, [...e.membros].map((id) => nucleoDe.get(id) ?? null), pequenos);
+    const melhor = elegiveis[0];
+    const escolhida = repete(melhor)
+      ? elegiveis.find((e) => !repete(e) && contagemSexo(e) <= contagemSexo(melhor) + 1) ?? melhor
+      : melhor;
     escolhida.membros.add(ficha.id);
     if (ficha.sexo === "MASCULINO") escolhida.homens++;
     else if (ficha.sexo === "FEMININO") escolhida.mulheres++;
