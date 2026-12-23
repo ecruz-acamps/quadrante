@@ -5,8 +5,8 @@ import { alocarTribo } from "@/lib/actions";
 
 // Mover um campista que já está numa tribo para outra (ou tirá-lo da tribo). Tribos com trava (alerta de
 // parentesco/amizade com alguém de lá, ou líder de lá que conhece o campista) aparecem desabilitadas com o motivo;
-// o servidor confere de novo as mesmas travas.
-export type OpcaoTribo = { id: number; nome: string; trava: string | null };
+// o servidor confere de novo as mesmas travas. Aviso (núcleo pequeno) só informa: a tribo continua escolhível.
+export type OpcaoTribo = { id: number; nome: string; trava: string | null; aviso?: string | null };
 
 export default function MoverCampista({ fichaId, opcoes }: { fichaId: number; opcoes: OpcaoTribo[] }) {
   const [state, action, pending] = useActionState(alocarTribo, null);
@@ -30,7 +30,7 @@ export default function MoverCampista({ fichaId, opcoes }: { fichaId: number; op
           {opcoes.map((o) => (
             <option key={o.id} value={o.id} disabled={Boolean(o.trava)}>
               {o.nome}
-              {o.trava ? ` (trava: ${o.trava})` : ""}
+              {o.trava ? ` (trava: ${o.trava})` : o.aviso ? ` (${o.aviso})` : ""}
             </option>
           ))}
           <option value="">Tirar da tribo</option>
