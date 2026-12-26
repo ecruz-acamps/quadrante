@@ -12,11 +12,13 @@ import { lerPartes } from "@/lib/fichaArquivos";
 import { telefone } from "@/lib/format";
 import { linkWhatsapp } from "@/lib/chamado";
 import { filtrarFichas } from "@/lib/buscaFichas";
+import { SEXOS, lerSexo } from "@/lib/fichasPorSexo";
 
-export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string; salva?: string }> }) {
+export default async function FichasPage({ searchParams }: { searchParams: Promise<{ q?: string; salva?: string; sexo?: string }> }) {
   await requireUser();
   const params = await searchParams;
   const termo = String(params.q ?? "").slice(0, 100);
+  const sexo = lerSexo(params.sexo);
   // volta do Salvar (Ver/Editar ou tela da ficha): confirma que gravou
   const salva = /^\d{1,6}$/.test(params.salva ?? "") ? params.salva : null;
   const missao = await getMissaoAtiva();
@@ -52,7 +54,12 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
   );
   const desistencias = await db.desistenciaNeocampista.findMany({ where: { missaoId: missao.id }, orderBy: { desistiuEm: "desc" } });
   // a busca filtra só a lista; os campos de alerta continuam com todas as fichas
-  const lista = filtrarFichas(fichas, termo);
+  const buscadas = filtrarFichas(fichas, termo);
+  const lista = sexo ? buscadas.filter((f) => f.sexo === sexo) : buscadas;
+  const hrefFichas = (s: string | null) => {
+    const p = new URLSearchParams({ ...(termo ? { q: termo } : {}), ...(s ? { sexo: s } : {}) });
+    return `/fichas${p.size ? `?${p}` : ""}`;
+  };
 
   return (
     <div>
@@ -61,6 +68,10 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
         <span className="flex gap-2">
           <Link href="/fichas/nucleos" className="qd-btn qd-btn-ghost text-sm">
             Controle por núcleo
+          </Link>
+          {/* nomes em ordem alfabética, masculino e feminino em folhas separadas (ou só o sexo escolhido abaixo) */}
+          <Link href={`/fichas/imprimir${sexo ? `?sexo=${sexo}` : ""}`} className="qd-btn qd-btn-ghost text-sm">
+            Imprimir nomes (M/F)
           </Link>
           <Link href="/fichas/novo" className="btn-primary px-4 py-2 text-sm">
             + Nova ficha
@@ -83,8 +94,9 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
           aria-label="Buscar neocampista"
           className="input text-sm w-full sm:w-96"
         />
+        {sexo && <input type="hidden" name="sexo" value={sexo} />}
         <button className="btn-primary px-4 py-2 text-sm">Buscar</button>
-        {termo && (
+        {(termo || sexo) && (
           <>
             <Link href="/fichas" className="btn-link text-sm">
               Limpar
@@ -95,6 +107,23 @@ export default async function FichasPage({ searchParams }: { searchParams: Promi
           </>
         )}
       </form>
+
+      <nav aria-label="Filtrar por sexo" className="flex flex-wrap gap-2 mb-4">
+        {[{ valor: null, rotulo: "Todos" }, ...SEXOS].map((s) => {
+          const qtd = s.valor ? buscadas.filter((f) => f.sexo === s.valor).length : buscadas.length;
+          const atual = s.valor === sexo;
+          return (
+            <Link
+              key={s.rotulo}
+              href={hrefFichas(s.valor)}
+              aria-current={atual ? "page" : undefined}
+              className={`rounded-full border px-3 py-1 text-sm ${atual ? "border-[var(--sky)] bg-[var(--sky)]/10 font-medium text-[var(--ink)]" : "border-[var(--line)] text-[var(--ink-soft)]/80 hover:text-[var(--ink)]"}`}
+            >
+              {s.rotulo} <span className="font-mono text-xs">{qtd}</span>
+            </Link>
+          );
+        })}
+      </nav>
 
       <div className="card overflow-hidden mb-8">
         <div className="overflow-x-auto">
