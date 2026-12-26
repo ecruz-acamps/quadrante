@@ -170,7 +170,7 @@ export default function AdminShell({
   return (
     <div className="min-h-screen flex flex-col md:flex-row font-[var(--font-plex-sans)]">
       {/* topo mobile */}
-      <div className="md:hidden flex items-center justify-between bg-[var(--ink)] text-[var(--paper)] px-4 py-3 sticky top-0 z-30">
+      <div className="md:hidden print:hidden flex items-center justify-between bg-[var(--ink)] text-[var(--paper)] px-4 py-3 sticky top-0 z-30">
         <div className="flex items-center gap-2.5">
           <Image src="/logo.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-full" />
           <div>
