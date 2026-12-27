@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { getMissaoAtiva, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { COR_TRIBO_HEX } from "@/lib/constants";
 import { corDaTribo } from "@/lib/fichaArquivos";
 import { MODELOS_ETIQUETA, emFolhas, lerModelo, lerPular, ordenarEtiquetas, porFolha } from "@/lib/etiquetasCamisetas";
 import BotaoImprimir from "../../evangelizacao/imprimir/BotaoImprimir";
+import Visualizacao from "../Visualizacao";
 
 // Etiquetas para colar nas camisetas da missa de encerramento: nome, tamanho, tribo e nº da ficha, por tribo e em
 // ordem alfabética, posicionadas nas medidas da folha adesiva escolhida (impressão a 100%, sem margens).
@@ -55,10 +55,8 @@ export default async function EtiquetasCamisetasPage({
 
       <div className="qd-sem-impressao print:hidden mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-          <h1 className="page-title">Etiquetas das camisetas</h1>
-          <Link href="/camisetas-neocampistas" className="btn-link text-sm">
-            ← Camisetas dos neocampistas
-          </Link>
+          <h1 className="page-title">Camisetas dos Neocampistas</h1>
+          <Visualizacao atual="etiquetas" />
         </div>
         <p className="text-sm text-[var(--ink-soft)]/70 mb-4">
           Uma etiqueta por neocampista com nome, tamanho, tribo e nº da ficha, por tribo e em ordem alfabética, para colar
