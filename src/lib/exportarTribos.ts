@@ -1,5 +1,6 @@
 // "Exportar tribos" (aba Tribos): um arquivo Excel com uma folha por tribo — título na cor da tribo, missão e total,
-// e a lista Nº da ficha | NOME | TELEFONE em ordem alfabética. Cada folha imprime numa página A4.
+// os líderes da tribo (nome e telefone) e a lista Nº da ficha | NOME | TELEFONE em ordem alfabética. Cada folha
+// imprime numa página A4.
 import ExcelJS from "exceljs";
 import { COR_TRIBO_HEX } from "./constants";
 import { corDaTribo } from "./fichaArquivos";
@@ -8,6 +9,7 @@ import { telefone } from "./format";
 export type TriboParaExportar = {
   nome: string; // "TRIBO AZUL"
   campistas: { numero: number; nome: string; celular: string | null }[];
+  lideres?: { nome: string; celular: string | null }[];
 };
 
 const COR_PADRAO = "1F3A6E";
@@ -39,13 +41,13 @@ function nomeFolha(base: string, usados: Set<string>) {
 export function planilhaTribos(missaoNome: string, tribos: TriboParaExportar[]): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const usados = new Set<string>();
-  const comCampistas = tribos.filter((t) => t.campistas.length > 0);
+  const comCampistas = tribos.filter((t) => t.campistas.length > 0 || (t.lideres?.length ?? 0) > 0);
 
   for (const t of comCampistas) {
     const hex = (COR_TRIBO_HEX[t.nome] ?? `#${COR_PADRAO}`).replace("#", "");
     const ws = wb.addWorksheet(nomeFolha(corDaTribo(t.nome), usados), {
       properties: { tabColor: { argb: argb(hex) } },
-      views: [{ state: "frozen", ySplit: 3 }],
+      views: [{ state: "frozen", ySplit: 3 }], // ajustado abaixo, depois dos líderes
       pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } },
     });
     ws.columns = [{ width: 7 }, { width: 46 }, { width: 20 }];
@@ -60,11 +62,29 @@ export function planilhaTribos(missaoNome: string, tribos: TriboParaExportar[]):
 
     ws.mergeCells(2, 1, 2, 3);
     const sub = ws.getCell(2, 1);
-    sub.value = `${missaoNome} · ${t.campistas.length} ${t.campistas.length === 1 ? "campista" : "campistas"}`;
+    const lideres = [...(t.lideres ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    sub.value = [
+      missaoNome,
+      `${t.campistas.length} ${t.campistas.length === 1 ? "campista" : "campistas"}`,
+      ...(lideres.length ? [`${lideres.length} ${lideres.length === 1 ? "líder" : "líderes"}`] : []),
+    ].join(" · ");
     sub.font = { size: 11, color: { argb: "FF555555" } };
     sub.alignment = { indent: 1 };
 
-    const cab = ws.getRow(3);
+    // líderes logo abaixo do título, em negrito, antes da lista dos campistas (com uma linha em branco separando)
+    lideres.forEach((l, i) => {
+      const linha = ws.getRow(3 + i);
+      linha.values = [i === 0 ? (lideres.length === 1 ? "LÍDER" : "LÍDERES") : "", l.nome, telefone(l.celular)];
+      linha.font = { bold: true };
+      linha.getCell(1).alignment = { horizontal: "center" };
+      linha.getCell(1).font = { bold: true, size: 9, color: { argb: corDoTexto(hex) === "FFFFFFFF" ? argb(hex) : corDoTexto(hex) } };
+      linha.getCell(2).alignment = { indent: 1 };
+      linha.getCell(3).alignment = { indent: 1 };
+    });
+    const linhaCab = lideres.length ? 3 + lideres.length + 1 : 3;
+    ws.views = [{ state: "frozen", ySplit: linhaCab }];
+
+    const cab = ws.getRow(linhaCab);
     cab.values = ["Nº", "NOME", "TELEFONE"];
     cab.eachCell((c, col) => {
       c.font = { bold: true, color: { argb: corDoTexto(hex) === "FFFFFFFF" ? argb(hex) : corDoTexto(hex) } };
@@ -85,7 +105,7 @@ export function planilhaTribos(missaoNome: string, tribos: TriboParaExportar[]):
         });
       }
     });
-    ws.pageSetup.printTitlesRow = "1:3";
+    ws.pageSetup.printTitlesRow = `1:${linhaCab}`;
   }
 
   if (comCampistas.length === 0) {
