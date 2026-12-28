@@ -37,6 +37,26 @@ test("uma folha por tribo com campistas, na cor da tribo; lista em ordem alfabé
   assert.equal(wb.getWorksheet("VERDE")!.getCell("C4").value, "(48) 3222-1100");
 });
 
+test("líderes vão logo abaixo do título, antes da lista; tribo só com líderes também gera folha", async () => {
+  const wb = await reler(
+    planilhaTribos("M", [
+      { nome: "TRIBO AZUL", campistas: [{ numero: 7, nome: "Ana Costa", celular: null }], lideres: [
+        { nome: "Zé Líder", celular: "48988451022" },
+        { nome: "Bia Líder", celular: null },
+      ] },
+      { nome: "TRIBO VERDE", campistas: [], lideres: [{ nome: "Caio", celular: null }] },
+    ]),
+  );
+  const azul = wb.getWorksheet("AZUL")!;
+  assert.equal(azul.getCell("A2").value, "M · 1 campista · 2 líderes");
+  assert.deepEqual((azul.getRow(3).values as unknown[]).slice(1), ["LÍDERES", "Bia Líder", ""]);
+  assert.deepEqual((azul.getRow(4).values as unknown[]).slice(1), ["", "Zé Líder", "(48) 98845-1022"]);
+  assert.deepEqual((azul.getRow(6).values as unknown[]).slice(1), ["Nº", "NOME", "TELEFONE"]);
+  assert.deepEqual((azul.getRow(7).values as unknown[]).slice(1), [7, "Ana Costa", ""]);
+  assert.equal((azul.views[0] as { ySplit?: number }).ySplit, 6);
+  assert.deepEqual((wb.getWorksheet("VERDE")!.getRow(3).values as unknown[]).slice(1), ["LÍDER", "Caio", ""]);
+});
+
 test("sem campistas em nenhuma tribo: uma folha com aviso; nome do arquivo sem acentos", async () => {
   const wb = await reler(planilhaTribos("M", [{ nome: "TRIBO AZUL", campistas: [] }]));
   assert.equal(wb.worksheets.length, 1);

@@ -8,6 +8,8 @@ import { lerStatusTunel } from "@/lib/auxiliarTunel";
 import { lerStatusAtualizacao, verificarDisponivel } from "@/lib/atualizacaoSistema";
 import AtualizarSistema from "./AtualizarSistema";
 import OneDriveConfig from "./OneDriveConfig";
+import AssistenteConfig from "./AssistenteConfig";
+import { MODELO_PADRAO } from "@/lib/assistenteGemini";
 import EntraConfig from "./EntraConfig";
 import DiscordConfig from "./DiscordConfig";
 import PrefichasConfig from "./PrefichasConfig";
@@ -37,6 +39,7 @@ const ABAS = [
   { id: "prefichas", nome: "Pré-fichas", titulo: "Pré-fichas (fila de espera)" },
   { id: "app-nucleos", nome: "App dos núcleos", titulo: "App dos núcleos" },
   { id: "discord", nome: "Alertas (Discord)", titulo: "Alertas no Discord" },
+  { id: "assistente", nome: "Assistente (IA)", titulo: "Assistente (IA) com o Gemini" },
   // antes eram itens do menu lateral (/missoes e /usuarios, que agora trazem para cá)
   { id: "missoes", nome: "Missões", titulo: "Missões" },
   { id: "usuarios", nome: "Usuários", titulo: "Usuários" },
@@ -86,6 +89,7 @@ export default async function ConfiguracoesPage({
         {aba === "prefichas" && <AbaPrefichas />}
         {aba === "app-nucleos" && <AbaNucleos />}
         {aba === "discord" && <AbaDiscord />}
+        {aba === "assistente" && <AbaAssistente />}
         {aba === "missoes" && <ListaMissoes />}
         {aba === "usuarios" && <ListaUsuarios />}
       </section>
@@ -226,6 +230,18 @@ async function AbaPrefichas() {
 function AbaNucleos() {
   return (
     <NucleosAppConfig ligado={Boolean(process.env.NUCLEOS_API_CHAVE)} endereco={process.env.NUCLEOS_APP_URL ?? ""} />
+  );
+}
+
+function AbaAssistente() {
+  const chave = process.env.GEMINI_API_KEY;
+  return (
+    <AssistenteConfig
+      chave={chave ? `••••${chave.slice(-4)}` : null}
+      modelo={process.env.GEMINI_MODELO || MODELO_PADRAO}
+      enviaDados={process.env.GEMINI_ENVIA_DADOS === "1"}
+      modeloPadrao={MODELO_PADRAO}
+    />
   );
 }
 

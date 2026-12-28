@@ -1,6 +1,7 @@
 import { getMissaoAtiva, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CAMISETAS, COR_TRIBO_HEX } from "@/lib/constants";
+import Visualizacao from "./Visualizacao";
 
 // Camisetas dos neocampistas, separadas por tribo: cada um com o tamanho ao lado, a contagem por tamanho de cada
 // tribo e o total geral (para o pedido). Quem ainda não tem tribo aparece em "SEM TRIBO", no fim.
@@ -103,7 +104,10 @@ export default async function CamisetasNeocampistasPage() {
 
   return (
     <div>
-      <h1 className="page-title mb-2">Camisetas dos Neocampistas</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <h1 className="page-title">Camisetas dos Neocampistas</h1>
+        <Visualizacao atual="lista" />
+      </div>
       <p className="text-sm text-[var(--ink-soft)]/70 mb-4">Por tribo, com o tamanho de cada um. O tamanho vem da ficha (Fichas › Ver/Editar).</p>
 
       {todos.length === 0 ? (
