@@ -67,6 +67,12 @@ model Missao {
   // (sem contra-senha) e as fichas que o núcleo aprovou; aqui não se cria contra-senha nem se confere ficha
   fichaOnlineNoApp     Boolean @default(false)
   fichasOnline         FichaOnline[]
+  // KD: formulário de avaliação que os servos respondem depois da missão (/kd/[kdSlug]); ver src/lib/kd*.ts
+  kdSlug      String?  @unique
+  kdAberto    Boolean  @default(false)
+  kdAbertoEm  DateTime?
+  kdPerguntas KdPergunta[]
+  kdRespostas KdResposta[]
 }
 
 // Ficha de inscrição online (feita no app dos núcleos). DISPONIVEL (ninguém preencheu) -> ENVIADA (com o núcleo)
@@ -184,6 +190,7 @@ model Servo {
   equipeEvangelizacao EquipeEvangelizacao? @relation("servosEquipe", fields: [equipeEvangelizacaoId], references: [id], onDelete: SetNull)
 
   tribosLideradas TriboLider[]
+  kdResposta      KdResposta?
   alertasFicha    FichaAlertaLider[] // fichas que este líder conhece
 
   @@unique([missaoId, pessoaId])
@@ -532,4 +539,55 @@ model SincronizacaoFotos {
   baixadas  Int      @default(0)
   removidas Int      @default(0)
   erro      String?
+}
+
+// Pergunta do KD. missaoId nulo = modelo (cópia para cada missão ao abrir o KD); publico SERVOS ou LIDERES
+// (quem é do setor LÍDERES responde o KD dos líderes). Mesmos tipos das perguntas do "Quero servir".
+model KdPergunta {
+  id           Int     @id @default(autoincrement())
+  missaoId     Int?
+  publico      String // SERVOS | LIDERES
+  ordem        Int
+  titulo       String
+  tipo         String
+  obrigatoria  Boolean @default(false)
+  opcoes       String? // JSON: lista de opções (só para os tipos de escolha)
+  permiteOutra Boolean @default(false)
+  ativa        Boolean @default(true) // "excluir" só desativa, para preservar respostas antigas
+
+  missao Missao? @relation(fields: [missaoId], references: [id], onDelete: Cascade)
+
+  @@index([missaoId, publico, ordem])
+}
+
+// Resposta do KD: uma por servo e missão. A tela mostra sem nome; servoId fica guardado só para o SUPER identificar
+// (com motivo registrado em KdIdentificacao) em caso grave, como o formulário avisa.
+model KdResposta {
+  id        Int      @id @default(autoincrement())
+  missaoId  Int
+  servoId   Int      @unique
+  publico   String // SERVOS | LIDERES
+  setor     String // setor do servo quando respondeu
+  respostas String   @default("[]") // JSON: lista de { perguntaId, titulo, tipo, valor }
+  criadaEm  DateTime @default(now())
+
+  missao          Missao            @relation(fields: [missaoId], references: [id], onDelete: Cascade)
+  servo           Servo             @relation(fields: [servoId], references: [id], onDelete: Cascade)
+  identificacoes  KdIdentificacao[]
+
+  @@index([missaoId, publico])
+}
+
+// Registro de cada vez que um SUPER identificou quem respondeu um KD: quem, quando e por quê.
+model KdIdentificacao {
+  id          Int      @id @default(autoincrement())
+  respostaId  Int
+  usuarioId   Int
+  usuarioNome String
+  motivo      String
+  criadaEm    DateTime @default(now())
+
+  resposta KdResposta @relation(fields: [respostaId], references: [id], onDelete: Cascade)
+
+  @@index([respostaId])
 }

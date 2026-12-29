@@ -29,6 +29,7 @@ const NAV_ICONE: Record<string, string> = {
   "/pessoas": "user",
   "/geladeira": "shield",
   "/nunca-serviram": "user",
+  "/kd": "clipboard",
   "/relatorio-coordenacao": "crown",
   "/assistente": "chart",
   "/cruzamentos": "copy",

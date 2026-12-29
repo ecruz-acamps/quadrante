@@ -23,6 +23,7 @@ const NAV = [
   ["/pessoas", "Pessoas", false],
   ["/geladeira", "Geladeira", false],
   ["/nunca-serviram", "Nunca serviram", false],
+  ["/kd", "KD (avaliação)", false],
   ["/relatorio-coordenacao", "Relatório de coordenação", true],
   ["/assistente", "Assistente (IA)", true],
   ["/cruzamentos", "Cruzamentos", false],
