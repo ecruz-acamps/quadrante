@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { enviarKd, identificarServoKd } from "@/lib/actionsKd";
+import { useRef, useState, useTransition } from "react";
+import { enviarKd, identificarServoKd, sugerirNomesKd } from "@/lib/actionsKd";
 import type { Publico } from "@/lib/kdRegras";
 import type { PerguntaForm } from "@/lib/servirRespostas";
 import { PerguntaCampo } from "@/app/servir/[slug]/ServirForm";
@@ -22,6 +22,27 @@ export default function KdForm({ missaoId, perguntas }: { missaoId: number; perg
   const [erros, setErros] = useState<Record<string, string>>({});
   const [enviado, setEnviado] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [nome, setNome] = useState("");
+  const [sugestoes, setSugestoes] = useState<string[]>([]);
+  const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // sugestões como no Cerco: a pessoa digita e escolhe o nome como está no cadastro
+  function mudarNome(valor: string) {
+    setNome(valor);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      const r = await sugerirNomesKd(missaoId, valor).catch(() => [] as string[]); // sugestão é só ajuda
+      setSugestoes(r);
+      setMostrarSugestoes(r.length > 0);
+    }, 300);
+  }
+
+  function escolherNome(n: string) {
+    setNome(n);
+    setMostrarSugestoes(false);
+    setSugestoes([]);
+  }
 
   function identificar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -65,7 +86,36 @@ export default function KdForm({ missaoId, perguntas }: { missaoId: number; perg
         <input type="hidden" name="missaoId" value={missaoId} />
         <label className="block text-sm">
           <span className="text-[var(--ink)] font-medium block">Seu nome completo *</span>
-          <input name="nome" required minLength={5} maxLength={120} autoComplete="name" className="input mt-1" />
+          <div className="relative">
+            <input
+              name="nome"
+              required
+              minLength={5}
+              maxLength={120}
+              value={nome}
+              onChange={(e) => mudarNome(e.target.value)}
+              onFocus={() => setMostrarSugestoes(sugestoes.length > 0)}
+              onBlur={() => setTimeout(() => setMostrarSugestoes(false), 150)}
+              placeholder="Digite seu nome completo"
+              autoComplete="off"
+              className="input mt-1"
+            />
+            {mostrarSugestoes && (
+              <ul className="card absolute z-10 mt-1 w-full max-h-48 overflow-auto p-1">
+                {sugestoes.map((n) => (
+                  <li key={n}>
+                    <button
+                      type="button"
+                      onMouseDown={() => escolherNome(n)}
+                      className="w-full text-left px-3 py-2 rounded hover:bg-[var(--paper)] text-sm"
+                    >
+                      {n}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </label>
         <label className="block text-sm">
           <span className="text-[var(--ink)] font-medium block">Os 4 últimos números do seu celular *</span>
