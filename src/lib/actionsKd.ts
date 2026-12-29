@@ -109,6 +109,22 @@ async function missaoAberta(missaoId: number) {
   return missao?.kdAberto ? missao : null;
 }
 
+// sugestões de nome enquanto o servo digita (como no Cerco): só servos ativos da missão e só com o KD aberto
+export async function sugerirNomesKd(missaoId: number, termo: string) {
+  const t = termo.trim();
+  if (t.length < 3 || !missaoId) return [];
+  // teto folgado por IP: muita gente em operadora móvel (CGNAT) sai pelo mesmo IP e cada tecla é uma busca
+  if (excedeuLimite(`kd:sugestao:${await ipDoCliente()}`, 600, 60_000)) return [];
+  if (!(await missaoAberta(missaoId))) return [];
+  const servos = await db.servo.findMany({
+    where: { missaoId, status: "ATIVO", pessoa: { nome: { contains: t } } },
+    select: { pessoa: { select: { nome: true } } },
+    take: 8,
+    orderBy: { pessoa: { nome: "asc" } },
+  });
+  return [...new Set(servos.map((s) => s.pessoa.nome))];
+}
+
 // 1º passo: nome + 4 últimos dígitos do celular cadastrado no Quadrante desta missão
 export async function identificarServoKd(_prev: unknown, formData: FormData) {
   const missaoId = Number(formData.get("missaoId"));
