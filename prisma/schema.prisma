@@ -74,6 +74,8 @@ model Missao {
   kdAbertoEm  DateTime?
   kdPerguntas KdPergunta[]
   kdRespostas KdResposta[]
+  // Cade dos líderes: o quarteto de cada tribo avalia os seus campistas por um link da tribo (/cade-lideres/[cadeSlug])
+  cadeLideresAberto Boolean @default(false)
 }
 
 // Ficha de inscrição online (feita no app dos núcleos). DISPONIVEL (ninguém preencheu) -> ENVIADA (com o núcleo)
@@ -247,6 +249,7 @@ model Neocampista {
   @@unique([missaoId, numero])
   @@index([triboId])
   @@index([equipeEvangelizacaoId])
+  avaliacaoLider AvaliacaoLider?
 }
 
 // par de fichas que não podem ficar na mesma tribo (parentesco/amizade)
@@ -283,6 +286,8 @@ model Tribo {
   missao       Missao        @relation(fields: [missaoId], references: [id])
   neocampistas Neocampista[]
   lideres      TriboLider[]
+  cadeSlug     String?       @unique // link do Cade dos líderes desta tribo (gerado ao abrir)
+  avaliacoes   AvaliacaoLider[]
 
   @@unique([missaoId, nome])
 }
@@ -579,4 +584,22 @@ model KdResposta {
 
   @@index([missaoId, publico])
   @@index([enviadaEm])
+}
+
+// Cade dos líderes: avaliação de cada campista feita pelo quarteto de líderes da tribo depois do acampamento.
+// Serve para chamar servos depois (setores indicados aparecem em Nunca serviram).
+model AvaliacaoLider {
+  id            Int      @id @default(autoincrement())
+  neocampistaId Int      @unique
+  triboId       Int
+  posEncontros  Int? // quantos pós-encontros o campista foi (0 a 5)
+  comunidade    String? // participa da comunidade (pastorais e movimentos): SIM | NAO | NAO_SEI
+  setores       String   @default("[]") // JSON: setores em que poderia servir
+  observacao    String?
+  atualizadoEm  DateTime @updatedAt
+
+  neocampista Neocampista @relation(fields: [neocampistaId], references: [id], onDelete: Cascade)
+  tribo       Tribo       @relation(fields: [triboId], references: [id], onDelete: Cascade)
+
+  @@index([triboId])
 }
