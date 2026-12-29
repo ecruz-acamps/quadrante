@@ -1,12 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acharServo, assinarPasse, lerPasse, nomeConfere, publicoDoSetor, resumirKd } from "./kdRegras";
-
-test("público: LÍDERES responde o KD dos líderes", () => {
-  assert.equal(publicoDoSetor("LÍDERES"), "LIDERES");
-  assert.equal(publicoDoSetor("Lideres"), "LIDERES");
-  assert.equal(publicoDoSetor("COZINHA"), "SERVOS");
-});
+import { acharServo, assinarPasse, lerPasse, mensagemErroEnvio, montarEnvio, nomeConfere, partesDoTitulo } from "./kdRegras";
+import { postarNaGovernanca, urlApiCadezao } from "./cadezaoEnvio";
 
 test("nomeConfere: igual sem acento, ou primeiro nome + palavras presentes; nome só não basta", () => {
   assert.ok(nomeConfere("JOAO DA SILVA", "João da Silva"));
@@ -38,28 +33,40 @@ test("passe: assinado, da missão certa e com validade", () => {
   assert.equal(lerPasse(p, 7, "segredo", 1_000_000 + 3 * 3600_000), null);
 });
 
-test("resumirKd: contagens, média, textos sem nome e setor pequeno escondido", () => {
-  const perguntas = [
-    { id: 1, titulo: "Nota", tipo: "NUMERO", opcoes: [] },
-    { id: 2, titulo: "Voltaria?", tipo: "SIM_NAO", opcoes: [] },
-    { id: 3, titulo: "Crítica", tipo: "TEXTO_LONGO", opcoes: [] },
-    { id: 4, titulo: "O que gostou", tipo: "ESCOLHA_VARIAS", opcoes: ["Capela", "Comida"] },
-  ];
-  const r = (id: number, setor: string, v: [number, string | string[]][]) => ({ id, setor, respostas: v.map(([perguntaId, valor]) => ({ perguntaId, titulo: "", tipo: "TEXTO_CURTO" as const, valor })) });
-  const respostas = [
-    r(10, "COZINHA", [[1, "10"], [2, "Sim"], [3, "Faltou água"], [4, ["Capela", "Comida"]]]),
-    r(11, "COZINHA", [[1, "8"], [2, "Sim"], [4, ["Comida"]]]),
-    r(12, "COZINHA", [[1, "9"], [2, "Não"]]),
-    r(13, "TEATRO", [[2, "Sim"], [3, "Coordenação ausente"]]),
-  ];
-  const [nota, voltaria, critica, gostou] = resumirKd(perguntas, respostas);
-  assert.equal(nota.tipo === "NUMERO" && nota.media, 9);
-  assert.deepEqual(voltaria.tipo === "CONTAGEM" && voltaria.contagem, [{ opcao: "Sim", qtd: 3 }, { opcao: "Não", qtd: 1 }]);
-  assert.deepEqual(critica.tipo === "TEXTO" && critica.textos, [
-    { respostaId: 10, setor: "COZINHA", texto: "Faltou água" },
-    { respostaId: 13, setor: "setor com poucas respostas", texto: "Coordenação ausente" },
-  ]);
-  assert.deepEqual(gostou.tipo === "CONTAGEM" && gostou.contagem, [{ opcao: "Capela", qtd: 1 }, { opcao: "Comida", qtd: 2 }]);
-  const [sem] = resumirKd([{ id: 5, titulo: "Nota", tipo: "ESCOLHA_UMA", opcoes: ["1", "2", "3"] }], [r(20, "X", [[5, "3"]])]);
-  assert.deepEqual(sem.tipo === "CONTAGEM" && sem.contagem, [{ opcao: "1", qtd: 0 }, { opcao: "2", qtd: 0 }, { opcao: "3", qtd: 1 }]);
+test("partesDoTitulo: tema antes do travessão", () => {
+  assert.deepEqual(partesDoTitulo("1. Preparação espiritual — Como você se preparou?"), { tema: "1. Preparação espiritual", texto: "Como você se preparou?" });
+  assert.deepEqual(partesDoTitulo("Sem tema"), { tema: null, texto: "Sem tema" });
+});
+
+test("montarEnvio: um por servo, respostas com o título da pergunta", () => {
+  const e = montarEnvio({
+    servoId: 42, missaoNome: "25º Carnaval", setor: "COZINHA", servoNome: "Ana Souza", servoCelular: "48999990000",
+    criadaEm: new Date("2026-12-29T12:00:00Z"),
+    respostas: [
+      { perguntaId: 1, titulo: "1. Preparação — Como?", tipo: "TEXTO_LONGO", valor: "Rezei" },
+      { perguntaId: 2, titulo: "Várias", tipo: "ESCOLHA_VARIAS", valor: ["A", "B"] },
+    ],
+  });
+  assert.equal(e.origemId, "servo-42");
+  assert.equal(e.respondidaEm, "2026-12-29T12:00:00.000Z");
+  assert.deepEqual(e.respostas, [{ pergunta: "1. Preparação — Como?", resposta: "Rezei" }, { pergunta: "Várias", resposta: "A, B" }]);
+});
+
+test("postarNaGovernanca: URL, token e mensagens de erro", async () => {
+  assert.equal(urlApiCadezao("https://gov.exemplo.org/"), "https://gov.exemplo.org/api/cadezao");
+  let pedido: { url: string; auth: string | null } | null = null;
+  const f = (async (url: string, init: RequestInit) => {
+    pedido = { url, auth: new Headers(init.headers).get("authorization") };
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as unknown as typeof fetch;
+  assert.deepEqual(await postarNaGovernanca({ a: 1 }, { url: "https://gov.x", token: "t".repeat(40), f }), { ok: true });
+  assert.deepEqual(pedido, { url: "https://gov.x/api/cadezao", auth: `Bearer ${"t".repeat(40)}` });
+  const f401 = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+  const r = await postarNaGovernanca({}, { url: "https://gov.x", token: "t", f: f401 });
+  assert.ok(!r.ok && r.status === 401 && /token/.test(r.erro));
+  const fora = (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch;
+  const r2 = await postarNaGovernanca({}, { url: "https://gov.x", token: "t", f: fora });
+  assert.ok(!r2.ok && r2.status === undefined && /Sem conexão/.test(r2.erro));
+  assert.equal(mensagemErroEnvio(400, JSON.stringify({ erro: "respostas inválidas." })), "A Governança respondeu 400: respostas inválidas.");
+  assert.deepEqual(await postarNaGovernanca({}, { url: "", token: "" }), { ok: false, erro: "A Governança não está configurada (Configurações › Cadezão)." });
 });

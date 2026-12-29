@@ -67,7 +67,8 @@ model Missao {
   // (sem contra-senha) e as fichas que o núcleo aprovou; aqui não se cria contra-senha nem se confere ficha
   fichaOnlineNoApp     Boolean @default(false)
   fichasOnline         FichaOnline[]
-  // KD: formulário de avaliação que os servos respondem depois da missão (/kd/[kdSlug]); ver src/lib/kd*.ts
+  // Cadezão (avaliação individual do servo, antes "KD"): formulário que os servos respondem depois da missão
+  // (/avaliacao/[kdSlug]); as respostas vão para o sistema de Governança e aqui fica só quem respondeu (src/lib/kd*.ts)
   kdSlug      String?  @unique
   kdAberto    Boolean  @default(false)
   kdAbertoEm  DateTime?
@@ -541,12 +542,12 @@ model SincronizacaoFotos {
   erro      String?
 }
 
-// Pergunta do KD. missaoId nulo = modelo (cópia para cada missão ao abrir o KD); publico SERVOS ou LIDERES
-// (quem é do setor LÍDERES responde o KD dos líderes). Mesmos tipos das perguntas do "Quero servir".
+// Pergunta do Cadezão. missaoId nulo = modelo (cópia para cada missão ao abrir); publico é sempre SERVOS (o mesmo
+// formulário para todos, líderes inclusive). Mesmos tipos das perguntas do "Quero servir".
 model KdPergunta {
   id           Int     @id @default(autoincrement())
   missaoId     Int?
-  publico      String // SERVOS | LIDERES
+  publico      String // SERVOS
   ordem        Int
   titulo       String
   tipo         String
@@ -560,34 +561,22 @@ model KdPergunta {
   @@index([missaoId, publico, ordem])
 }
 
-// Resposta do KD: uma por servo e missão. A tela mostra sem nome; servoId fica guardado só para o SUPER identificar
-// (com motivo registrado em KdIdentificacao) em caso grave, como o formulário avisa.
+// Resposta do Cadezão: uma por servo e missão. O texto fica aqui só até ser entregue ao sistema de Governança
+// (enviadaEm preenchido = entregue, e respostas volta a "[]"); ninguém lê as respostas no Quadrante.
 model KdResposta {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
   missaoId  Int
-  servoId   Int      @unique
-  publico   String // SERVOS | LIDERES
+  servoId   Int       @unique
+  publico   String // SERVOS
   setor     String // setor do servo quando respondeu
-  respostas String   @default("[]") // JSON: lista de { perguntaId, titulo, tipo, valor }
-  criadaEm  DateTime @default(now())
+  respostas String    @default("[]") // JSON: lista de { perguntaId, titulo, tipo, valor } até a entrega
+  criadaEm  DateTime  @default(now())
+  enviadaEm DateTime? // entregue à Governança
+  envioErro String? // última falha na entrega (null = sem erro)
 
-  missao          Missao            @relation(fields: [missaoId], references: [id], onDelete: Cascade)
-  servo           Servo             @relation(fields: [servoId], references: [id], onDelete: Cascade)
-  identificacoes  KdIdentificacao[]
+  missao Missao @relation(fields: [missaoId], references: [id], onDelete: Cascade)
+  servo  Servo  @relation(fields: [servoId], references: [id], onDelete: Cascade)
 
   @@index([missaoId, publico])
-}
-
-// Registro de cada vez que um SUPER identificou quem respondeu um KD: quem, quando e por quê.
-model KdIdentificacao {
-  id          Int      @id @default(autoincrement())
-  respostaId  Int
-  usuarioId   Int
-  usuarioNome String
-  motivo      String
-  criadaEm    DateTime @default(now())
-
-  resposta KdResposta @relation(fields: [respostaId], references: [id], onDelete: Cascade)
-
-  @@index([respostaId])
+  @@index([enviadaEm])
 }

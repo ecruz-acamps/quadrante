@@ -107,7 +107,7 @@ export async function listarPerguntasAdmin(db: PrismaClient): Promise<PerguntaAd
 
 export function validarPergunta(d: DadosPergunta): { ok: true; dados: DadosPergunta } | { ok: false; erro: string } {
   const titulo = d.titulo.trim();
-  if (!titulo || titulo.length > 200) return { ok: false, erro: "O título é obrigatório (até 200 caracteres)." };
+  if (!titulo || titulo.length > 500) return { ok: false, erro: "O título é obrigatório (até 500 caracteres)." };
   if (!TIPOS_PERGUNTA.includes(d.tipo)) return { ok: false, erro: "Tipo de pergunta inválido." };
   let opcoes: string[] = [];
   if (ehEscolha(d.tipo)) {

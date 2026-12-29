@@ -1,25 +1,85 @@
-// KD: formulário de avaliação que os servos respondem depois da missão. Regras puras (sem banco).
-// - quem é do setor LÍDERES responde o KD dos líderes; os demais, o KD dos servos;
+// Cadezão (avaliação individual do servo, antes "KD"): formulário que os servos respondem depois da missão.
+// Regras puras (sem banco):
+// - o mesmo formulário para todos os servos (líderes inclusive);
 // - o servo se identifica pelo nome e pelos 4 últimos dígitos do celular cadastrado no Quadrante daquela missão;
-// - as respostas são lidas sem nome; só o SUPER identifica, com motivo registrado (o formulário avisa).
+// - as respostas são identificadas e vão para o sistema de Governança (só o Presidente, o Coordenador da
+//   Associação e o superadmin de lá leem); o Quadrante guarda só quem respondeu.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { chaveNome, digitos } from "./posEncontrosRegras";
-import { ehSetorLideres } from "./setorLideres";
 import type { RespostaSalva } from "./servirRespostas";
 
-export type Publico = "SERVOS" | "LIDERES";
-export const PUBLICOS: { valor: Publico; nome: string }[] = [
-  { valor: "SERVOS", nome: "KD dos servos" },
-  { valor: "LIDERES", nome: "KD dos líderes" },
+// as perguntas ficam todas no público SERVOS (a coluna veio do KD, que separava servos e líderes)
+export const PUBLICO = "SERVOS";
+
+export const TITULO_CADEZAO = "Cadezão – Avaliação individual do servo";
+export const ORIENTACOES_CADEZAO = [
+  "Esta avaliação tem como principal objetivo escutar cada servo, conhecer sua experiência, compreender as dificuldades encontradas e identificar oportunidades de crescimento pessoal, espiritual e comunitário.",
+  "As respostas são confidenciais e somente terão acesso a elas:",
 ];
-export const publicoDoSetor = (setor: string): Publico => (ehSetorLideres(setor) ? "LIDERES" : "SERVOS");
-export const lerPublico = (v: unknown): Publico => (v === "LIDERES" ? "LIDERES" : "SERVOS");
+export const LEITORES_CADEZAO = [
+  "O Presidente da Associação, que também exerce a função de Diretor Espiritual;",
+  "O Coordenador da Associação dos Campistas.",
+];
+export const ORIENTACOES_FINAIS = [
+  "Queremos que todos tenham a oportunidade de ser ouvidos. Por meio dessa escuta, desejamos cuidar cada vez melhor dos nossos servos, fortalecer a unidade e a fraternidade, aprimorar nossos serviços e crescer juntos na missão evangelizadora.",
+  "Antes de responder, faça um breve momento de oração, invocando o Espírito Santo. Responda com liberdade, sinceridade, humildade e caridade.",
+];
+export const ENCERRAMENTO_CADEZAO = [
+  "Sua experiência é importante para nós!",
+  "Queremos construir uma obra em que cada servo se sinta acolhido, escutado, valorizado e corresponsável pela missão evangelizadora.",
+  "Que São Padre Pio interceda por nossa caminhada de serviço e santidade!",
+];
 
-// setor com menos respostas que isso aparece como "setor com poucas respostas", para não entregar quem respondeu
-export const MIN_RESPOSTAS_SETOR = 3;
+// título da pergunta "1. Preparação espiritual — Como você…": a parte antes do travessão vira o tema em destaque
+export function partesDoTitulo(titulo: string): { tema: string | null; texto: string } {
+  const i = titulo.indexOf(" — ");
+  return i > 0 ? { tema: titulo.slice(0, i).trim(), texto: titulo.slice(i + 3).trim() } : { tema: null, texto: titulo };
+}
 
-export const AVISO_CONFIDENCIAL =
-  "Suas respostas são confidenciais: a coordenação lê sem o seu nome. Só em caso de algo grave a coordenação geral pode identificar quem respondeu, para conversar com você.";
+// ---------- entrega ao sistema de Governança ----------
+
+export type EnvioCadezao = {
+  origemId: string;
+  missao: string;
+  setor: string;
+  servoNome: string;
+  servoCelular: string | null;
+  respondidaEm: string;
+  respostas: { pergunta: string; resposta: string }[];
+};
+
+export function montarEnvio(r: {
+  servoId: number;
+  missaoNome: string;
+  setor: string;
+  servoNome: string;
+  servoCelular: string | null;
+  criadaEm: Date;
+  respostas: RespostaSalva[];
+}): EnvioCadezao {
+  return {
+    // um por servo e missão (o servo é único na missão): reenviar não duplica lá
+    origemId: `servo-${r.servoId}`,
+    missao: r.missaoNome,
+    setor: r.setor,
+    servoNome: r.servoNome,
+    servoCelular: r.servoCelular,
+    respondidaEm: r.criadaEm.toISOString(),
+    respostas: r.respostas.map((x) => ({ pergunta: x.titulo, resposta: Array.isArray(x.valor) ? x.valor.join(", ") : String(x.valor) })),
+  };
+}
+
+export function mensagemErroEnvio(status: number, corpo: string): string {
+  if (status === 401) return "A Governança recusou o token (confira o token do Cadezão nos dois sistemas).";
+  if (status === 404) return "Endereço da Governança errado ou sem a API do Cadezão (atualize a Governança).";
+  let detalhe = "";
+  try {
+    detalhe = String((JSON.parse(corpo) as { erro?: string }).erro ?? "");
+  } catch {
+    /* corpo não é JSON */
+  }
+  return `A Governança respondeu ${status}${detalhe ? `: ${detalhe.replace(/\.$/, "")}` : ""}.`;
+}
 
 const PALAVRAS_FRACAS = new Set(["de", "da", "do", "das", "dos", "e"]);
 const partes = (nome: string) => chaveNome(nome).split(" ").filter((p) => p && !PALAVRAS_FRACAS.has(p));
@@ -56,41 +116,4 @@ export function lerPasse(passe: string, missaoId: number, segredo: string, agora
   const esperado = createHmac("sha256", segredo).update(`kd.${m}.${s}.${exp}`).digest("hex");
   if (ass.length !== esperado.length || !timingSafeEqual(Buffer.from(ass), Buffer.from(esperado))) return null;
   return Number(s) || null;
-}
-
-// ---------- resultados ----------
-
-type PerguntaRes = { id: number; titulo: string; tipo: string; opcoes: string[] };
-export type ResumoPergunta =
-  | { id: number; titulo: string; tipo: "CONTAGEM"; respostas: number; contagem: { opcao: string; qtd: number }[] }
-  | { id: number; titulo: string; tipo: "NUMERO"; respostas: number; media: number | null; contagem: { opcao: string; qtd: number }[] }
-  | { id: number; titulo: string; tipo: "TEXTO"; respostas: number; textos: { respostaId: number; setor: string; texto: string }[] };
-
-export function setorVisivel(setor: string, qtdNoSetor: Map<string, number>): string {
-  return (qtdNoSetor.get(setor) ?? 0) >= MIN_RESPOSTAS_SETOR ? setor : "setor com poucas respostas";
-}
-
-export function resumirKd(perguntas: PerguntaRes[], respostas: { id: number; setor: string; respostas: RespostaSalva[] }[]): ResumoPergunta[] {
-  const qtdNoSetor = new Map<string, number>();
-  for (const r of respostas) qtdNoSetor.set(r.setor, (qtdNoSetor.get(r.setor) ?? 0) + 1);
-  return perguntas.map((p) => {
-    const valores = respostas.flatMap((r) => {
-      const v = r.respostas.find((x) => x.perguntaId === p.id)?.valor;
-      return v == null || v === "" ? [] : [{ r, v }];
-    });
-    if (p.tipo === "TEXTO_CURTO" || p.tipo === "TEXTO_LONGO" || p.tipo === "DATA") {
-      return { id: p.id, titulo: p.titulo, tipo: "TEXTO" as const, respostas: valores.length, textos: valores.map(({ r, v }) => ({ respostaId: r.id, setor: setorVisivel(r.setor, qtdNoSetor), texto: String(v) })) };
-    }
-    const conta = new Map<string, number>();
-    for (const { v } of valores) for (const x of Array.isArray(v) ? v : [v]) conta.set(String(x), (conta.get(String(x)) ?? 0) + 1);
-    const ordem = p.tipo === "SIM_NAO" ? ["Sim", "Não"] : p.opcoes;
-    // as opções da pergunta aparecem todas (mesmo com zero, para a escala de notas ficar inteira); "Outra" e números no fim
-    const extras = [...conta.keys()].filter((o) => !ordem.includes(o)).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-    const contagem = [...ordem, ...extras].map((opcao) => ({ opcao, qtd: conta.get(opcao) ?? 0 }));
-    if (p.tipo === "NUMERO") {
-      const nums = valores.map(({ v }) => Number(String(v).replace(",", "."))).filter((n) => Number.isFinite(n));
-      return { id: p.id, titulo: p.titulo, tipo: "NUMERO" as const, respostas: valores.length, media: nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null, contagem };
-    }
-    return { id: p.id, titulo: p.titulo, tipo: "CONTAGEM" as const, respostas: valores.length, contagem };
-  });
 }

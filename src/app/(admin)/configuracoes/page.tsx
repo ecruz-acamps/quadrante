@@ -26,7 +26,8 @@ import AltaDisponibilidade from "./AltaDisponibilidade";
 import AbaPeloEnderecoAntigo from "./AbaPeloEnderecoAntigo";
 import ListaMissoes from "../missoes/ListaMissoes";
 import ListaUsuarios from "../usuarios/ListaUsuarios";
-import EditorKd from "../kd/EditorKd";
+import EditorKd from "../cadezao/EditorKd";
+import GovernancaConfig from "./GovernancaConfig";
 
 // Cada aba é um endereço (/configuracoes?aba=…) e a página mostra e carrega só a escolhida: antes era uma tela única,
 // longa, e o menu do alto só rolava até a seção.
@@ -41,7 +42,7 @@ const ABAS = [
   { id: "app-nucleos", nome: "App dos núcleos", titulo: "App dos núcleos" },
   { id: "discord", nome: "Alertas (Discord)", titulo: "Alertas no Discord" },
   { id: "assistente", nome: "Assistente (IA)", titulo: "Assistente (IA) com o Gemini" },
-  { id: "kd", nome: "Modelo do KD", titulo: "Modelo do KD (avaliação depois da missão)" },
+  { id: "cadezao", nome: "Cadezão", titulo: "Cadezão (avaliação individual do servo)" },
   // antes eram itens do menu lateral (/missoes e /usuarios, que agora trazem para cá)
   { id: "missoes", nome: "Missões", titulo: "Missões" },
   { id: "usuarios", nome: "Usuários", titulo: "Usuários" },
@@ -92,7 +93,7 @@ export default async function ConfiguracoesPage({
         {aba === "app-nucleos" && <AbaNucleos />}
         {aba === "discord" && <AbaDiscord />}
         {aba === "assistente" && <AbaAssistente />}
-        {aba === "kd" && <AbaKd />}
+        {aba === "cadezao" && <AbaCadezao />}
         {aba === "missoes" && <ListaMissoes />}
         {aba === "usuarios" && <ListaUsuarios />}
       </section>
@@ -100,21 +101,20 @@ export default async function ConfiguracoesPage({
   );
 }
 
-function AbaKd() {
+async function AbaCadezao() {
+  const pendentes = await db.kdResposta.count({ where: { enviadaEm: null } });
   return (
     <div className="space-y-8">
-      <p className="text-sm text-[var(--ink-soft)]/80">
-        Cada missão começa com uma cópia deste modelo quando o KD dela é aberto (no menu <strong>KD</strong>); dali em
-        diante as perguntas da missão são ajustadas lá, sem mudar o modelo nem as outras missões. Quem é do setor
-        LÍDERES responde o KD dos líderes; os demais servos, o KD dos servos.
-      </p>
+      <GovernancaConfig url={process.env.GOVERNANCA_URL ?? null} temToken={Boolean(process.env.GOVERNANCA_CADEZAO_TOKEN)} pendentes={pendentes} />
       <div>
-        <h3 className="font-medium text-[var(--ink)] mb-3">KD dos servos</h3>
-        <EditorKd missaoId={null} publico="SERVOS" />
-      </div>
-      <div>
-        <h3 className="font-medium text-[var(--ink)] mb-3">KD dos líderes</h3>
-        <EditorKd missaoId={null} publico="LIDERES" />
+        <h3 className="font-medium text-[var(--ink)] mb-2">Modelo das perguntas</h3>
+        <p className="text-sm text-[var(--ink-soft)]/80 mb-3">
+          Cada missão começa com uma cópia deste modelo quando o Cadezão dela é aberto (no menu <strong>Cadezão</strong>); dali
+          em diante as perguntas da missão são ajustadas lá, sem mudar o modelo nem as outras missões. O mesmo formulário vale
+          para todos os servos, líderes inclusive. Para separar o tema do texto da pergunta, use um travessão: “1. Preparação
+          espiritual — Como você…”.
+        </p>
+        <EditorKd missaoId={null} />
       </div>
     </div>
   );

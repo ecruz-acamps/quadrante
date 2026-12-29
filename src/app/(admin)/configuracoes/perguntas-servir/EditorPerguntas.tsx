@@ -45,7 +45,7 @@ function Formulario({ pergunta, onFechar, salvar }: { pergunta: PerguntaAdmin | 
       {pergunta && <input type="hidden" name="id" value={pergunta.id} />}
       <label className="block text-sm">
         <span className="font-medium">Pergunta</span>
-        <input name="titulo" required maxLength={200} defaultValue={pergunta?.titulo ?? ""} className="input mt-1" />
+        <input name="titulo" required maxLength={500} defaultValue={pergunta?.titulo ?? ""} className="input mt-1" />
       </label>
       <label className="block text-sm">
         <span className="font-medium">Tipo</span>

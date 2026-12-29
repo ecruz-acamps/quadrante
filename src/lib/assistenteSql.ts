@@ -3,7 +3,7 @@
 // só para leitura (assistenteBanco.ts): mesmo que algo escape daqui, o banco não aceita gravação.
 
 // contas e senhas, token do OneDrive, imagens (selfie e foto) e controle interno do Prisma/SQLite
-export const TABELAS_BLOQUEADAS = ["Usuario", "UsuarioMissao", "IntegracaoOneDrive", "FichaOnlineSelfie", "PessoaFoto", "SincronizacaoFotos", "KdResposta", "KdIdentificacao", "_prisma_migrations"];
+export const TABELAS_BLOQUEADAS = ["Usuario", "UsuarioMissao", "IntegracaoOneDrive", "FichaOnlineSelfie", "PessoaFoto", "SincronizacaoFotos", "KdResposta", "_prisma_migrations"];
 // colunas que não saem nem das tabelas liberadas
 export const COLUNAS_BLOQUEADAS = ["contraSenha"];
 
@@ -32,7 +32,7 @@ export function validarConsulta(entrada: string): { sql: string } | { erro: stri
   if (!/^\s*(select|with)\b/i.test(limpo)) return { erro: "Só consultas de leitura (SELECT ou WITH)." };
   for (const p of PROIBIDAS) if (palavra(p).test(limpo)) return { erro: `Comando não permitido: ${p.toUpperCase()}.` };
   if (/sqlite_/i.test(limpo)) return { erro: "As tabelas internas do SQLite não podem ser consultadas." };
-  for (const t of TABELAS_BLOQUEADAS) if (palavra(t).test(limpo)) return { erro: `A tabela ${t} não pode ser consultada (contas, tokens, imagens ou o KD, que é confidencial).` };
+  for (const t of TABELAS_BLOQUEADAS) if (palavra(t).test(limpo)) return { erro: `A tabela ${t} não pode ser consultada (contas, tokens, imagens ou o Cadezão, que é confidencial).` };
   for (const c of COLUNAS_BLOQUEADAS) if (palavra(c).test(limpo)) return { erro: `A coluna ${c} não pode ser consultada.` };
   return { sql };
 }
