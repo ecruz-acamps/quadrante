@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser, getMissaoAtiva } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { MAX_POS_ENCONTROS, SETORES_INDICACAO, corDaTribo, lerSetores, nomeComunidade } from "@/lib/cadeLideres";
-import { AbrirFechar, LinkDaTribo } from "./CadeLideresControle";
+import { AbrirFechar, CopiarMensagem, LinkDaTribo } from "./CadeLideresControle";
 
 // Cade dos líderes da missão ativa: o quarteto de cada tribo avalia os seus campistas (pós-encontros, comunidade e em
 // quais setores poderiam servir) por um link da tribo. SUPER e coordenador de missão.
@@ -29,6 +29,11 @@ export default async function CadeLideresPage() {
   });
   const total = tribos.reduce((s, t) => s + t.neocampistas.length, 0);
   const avaliados = tribos.reduce((s, t) => s + t.neocampistas.filter((n) => n.avaliacaoLider).length, 0);
+  // "TRIBO AMARELA" (com o prefixo, como no grupo do WhatsApp)
+  const nomeTribo = (nome: string) => `Tribo ${corDaTribo(nome)}`;
+  const comLink = missao.cadeLideresAberto
+    ? tribos.flatMap((t) => (t.cadeSlug && t.neocampistas.length ? [{ nome: nomeTribo(t.nome), caminho: `/cade/${t.cadeSlug}` }] : []))
+    : [];
 
   return (
     <div className="max-w-6xl space-y-6">
@@ -51,6 +56,13 @@ export default async function CadeLideresPage() {
           · <strong>{avaliados}</strong> de {total} campistas avaliados
         </p>
         <AbrirFechar missaoId={missao.id} aberto={missao.cadeLideresAberto} />
+        {comLink.length > 1 && (
+          <CopiarMensagem
+            tribos={comLink}
+            rotulo={`Copiar mensagem com todas as tribos (${comLink.length})`}
+            className="btn-link px-4 py-2 border border-[var(--line)] rounded"
+          />
+        )}
         {avaliados > 0 && (
           <a href="/cade-lideres/exportar" className="btn-link ml-auto text-sm">
             Exportar (Excel)
@@ -78,7 +90,7 @@ export default async function CadeLideresPage() {
             </summary>
             <div className="border-t border-[var(--line)] px-4 py-3 space-y-3">
               {t.cadeSlug && missao.cadeLideresAberto ? (
-                <LinkDaTribo caminho={`/cade/${t.cadeSlug}`} tribo={cor} missaoNome={missao.nome} lideres={lideres} />
+                <LinkDaTribo caminho={`/cade/${t.cadeSlug}`} tribo={cor} nomeTribo={nomeTribo(t.nome)} missaoNome={missao.nome} lideres={lideres} />
               ) : (
                 <p className="text-xs text-[var(--ink-soft)]/70">Abra o Cade dos líderes para ter o link desta tribo.</p>
               )}
