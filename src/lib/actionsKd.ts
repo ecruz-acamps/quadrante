@@ -1,8 +1,10 @@
 "use server";
 
-// KD (avaliação dos servos depois da missão). Gestão: SUPER e coordenador de missão (ADMIN) com acesso à missão;
-// identificar quem respondeu: só o SUPER, com motivo registrado. Formulário público: /avaliacao/[kdSlug].
+// Cadezão (avaliação individual do servo, antes "KD"). Gestão: SUPER e coordenador de missão (ADMIN) com acesso à
+// missão: abrir/fechar, ver quem respondeu e quem falta, ajustar as perguntas. As respostas não são lidas aqui: vão
+// para o sistema de Governança. Formulário público: /avaliacao/[kdSlug].
 import { randomBytes } from "node:crypto";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
 import { requireRole, requireUser } from "./auth";
@@ -10,7 +12,8 @@ import { podeAcessarMissao } from "./autorizacao";
 import { excedeuLimite, ipDoCliente } from "./rateLimit";
 import { TIPOS_PERGUNTA, validarRespostas, type EntradaResposta, type TipoPergunta } from "./servirRespostas";
 import { ativarPergunta, garantirPerguntasDaMissao, moverPergunta, perguntasAtivas, salvarPergunta } from "./kdDb";
-import { acharServo, assinarPasse, lerPasse, lerPublico, publicoDoSetor, type Publico } from "./kdRegras";
+import { PUBLICO, acharServo, assinarPasse, lerPasse } from "./kdRegras";
+import { enviarPendentes } from "./cadezaoEnvio";
 
 const texto = (formData: FormData, k: string) => String(formData.get(k) ?? "");
 const segredo = () => {
@@ -29,18 +32,18 @@ async function exigirGestor(missaoId: number | null) {
 }
 
 function revalidar() {
-  revalidatePath("/kd", "layout");
+  revalidatePath("/cadezao", "layout");
   revalidatePath("/configuracoes");
   revalidatePath("/avaliacao/[slug]", "page");
 }
 
 // ---------- perguntas (modelo: missaoId nulo) ----------
 
-export async function salvarPerguntaKd(missaoId: number | null, publico: Publico, _prev: unknown, formData: FormData) {
+export async function salvarPerguntaKd(missaoId: number | null, _publico: string, _prev: unknown, formData: FormData) {
   await exigirGestor(missaoId);
   const tipo = texto(formData, "tipo") as TipoPergunta;
   if (!TIPOS_PERGUNTA.includes(tipo)) return { error: "Tipo de pergunta inválido." };
-  const r = await salvarPergunta(db, { missaoId, publico: lerPublico(publico) }, Number(formData.get("id")) || null, {
+  const r = await salvarPergunta(db, { missaoId, publico: PUBLICO }, Number(formData.get("id")) || null, {
     titulo: texto(formData, "titulo"),
     tipo,
     obrigatoria: formData.get("obrigatoria") === "on",
@@ -52,29 +55,26 @@ export async function salvarPerguntaKd(missaoId: number | null, publico: Publico
   return { ok: true as const };
 }
 
-export async function moverPerguntaKd(missaoId: number | null, publico: Publico, id: number, direcao: "cima" | "baixo") {
+export async function moverPerguntaKd(missaoId: number | null, _publico: string, id: number, direcao: "cima" | "baixo") {
   await exigirGestor(missaoId);
-  await moverPergunta(db, { missaoId, publico: lerPublico(publico) }, id, direcao);
+  await moverPergunta(db, { missaoId, publico: PUBLICO }, id, direcao);
   revalidar();
 }
 
-export async function ativarPerguntaKd(missaoId: number | null, publico: Publico, id: number, ativa: boolean) {
+export async function ativarPerguntaKd(missaoId: number | null, _publico: string, id: number, ativa: boolean) {
   await exigirGestor(missaoId);
-  await ativarPergunta(db, { missaoId, publico: lerPublico(publico) }, id, ativa);
+  await ativarPergunta(db, { missaoId, publico: PUBLICO }, id, ativa);
   revalidar();
 }
 
-// ---------- abrir / fechar ----------
+// ---------- abrir / fechar e entrega ----------
 
 export async function definirKdAberto(missaoId: number, aberto: boolean) {
   await exigirGestor(missaoId);
   const missao = await db.missao.findUnique({ where: { id: missaoId }, select: { kdSlug: true } });
   if (!missao) return;
-  if (aberto) {
-    // as perguntas da missão saem do modelo na primeira abertura (e ficam congeladas para ela)
-    await garantirPerguntasDaMissao(db, missaoId, "SERVOS");
-    await garantirPerguntasDaMissao(db, missaoId, "LIDERES");
-  }
+  // as perguntas da missão saem do modelo na primeira abertura (e ficam para ela)
+  if (aberto) await garantirPerguntasDaMissao(db, missaoId, PUBLICO);
   await db.missao.update({
     where: { id: missaoId },
     data: {
@@ -86,20 +86,12 @@ export async function definirKdAberto(missaoId: number, aberto: boolean) {
   revalidar();
 }
 
-// ---------- identificar quem respondeu (só SUPER) ----------
-
-export async function identificarRespostaKd(respostaId: number, motivo: string) {
-  const usuario = await requireRole("SUPER");
-  const m = motivo.trim();
-  if (m.length < 10 || m.length > 500) return { error: "Escreva o motivo (de 10 a 500 caracteres)." };
-  const r = await db.kdResposta.findUnique({
-    where: { id: respostaId },
-    include: { servo: { include: { pessoa: { select: { nome: true, celular: true } } } } },
-  });
-  if (!r) return { error: "Resposta não encontrada." };
-  await db.kdIdentificacao.create({ data: { respostaId, usuarioId: usuario.id, usuarioNome: usuario.nome, motivo: m } });
+// "Enviar agora": tenta de novo entregar à Governança o que ficou pendente
+export async function enviarPendentesCadezao(missaoId: number) {
+  await exigirGestor(missaoId);
+  const r = await enviarPendentes(db);
   revalidar();
-  return { ok: true as const, nome: r.servo.pessoa.nome, celular: r.servo.pessoa.celular, setor: r.servo.setor };
+  return r;
 }
 
 // ---------- público ----------
@@ -109,7 +101,7 @@ async function missaoAberta(missaoId: number) {
   return missao?.kdAberto ? missao : null;
 }
 
-// sugestões de nome enquanto o servo digita (como no Cerco): só servos ativos da missão e só com o KD aberto
+// sugestões de nome enquanto o servo digita (como no Cerco): só servos ativos da missão e só com o formulário aberto
 export async function sugerirNomesKd(missaoId: number, termo: string) {
   const t = termo.trim();
   if (t.length < 3 || !missaoId) return [];
@@ -132,7 +124,7 @@ export async function identificarServoKd(_prev: unknown, formData: FormData) {
   if (excedeuLimite(`kd:ident:${ip}`, 30, 10 * 60_000) || excedeuLimite(`kd:ident:missao:${missaoId}`, 600, 10 * 60_000)) {
     return { error: "Muitas tentativas. Aguarde alguns minutos e tente novamente." };
   }
-  if (!(await missaoAberta(missaoId))) return { error: "O KD desta missão está fechado." };
+  if (!(await missaoAberta(missaoId))) return { error: "O Cadezão desta missão está fechado." };
   const nome = texto(formData, "nome").slice(0, 120);
   const final = texto(formData, "final");
   const servos = await db.servo.findMany({
@@ -147,29 +139,23 @@ export async function identificarServoKd(_prev: unknown, formData: FormData) {
   if (!achado) {
     return { error: "Não encontramos você entre os servos desta missão. Confira o nome completo e os 4 últimos números do celular que você usou na inscrição." };
   }
-  if (achado.respondeu) return { error: "Você já respondeu o KD desta missão. Obrigado!" };
-  return {
-    ok: true as const,
-    passe: assinarPasse(missaoId, achado.id, segredo()),
-    primeiroNome: achado.nome.split(" ")[0],
-    publico: publicoDoSetor(achado.setor),
-  };
+  if (achado.respondeu) return { error: "Você já respondeu o Cadezão desta missão. Obrigado!" };
+  return { ok: true as const, passe: assinarPasse(missaoId, achado.id, segredo()), nome: achado.nome, setor: achado.setor };
 }
 
-// 2º passo: respostas (o público vem do setor do servo, não do navegador)
+// 2º passo: respostas, guardadas só até a entrega à Governança (que é feita logo em seguida)
 export async function enviarKd(_prev: unknown, formData: FormData) {
   const missaoId = Number(formData.get("missaoId"));
   if (excedeuLimite(`kd:envio:${await ipDoCliente()}`, 60, 10 * 60_000)) {
     return { error: "Muitas tentativas. Aguarde alguns minutos e tente novamente." };
   }
-  if (!(await missaoAberta(missaoId))) return { error: "O KD desta missão está fechado." };
+  if (!(await missaoAberta(missaoId))) return { error: "O Cadezão desta missão está fechado." };
   const servoId = lerPasse(texto(formData, "passe"), missaoId, segredo());
   if (!servoId) return { error: "Sua identificação expirou. Recarregue a página e identifique-se de novo." };
   const servo = await db.servo.findUnique({ where: { id: servoId }, select: { id: true, missaoId: true, setor: true, status: true } });
   if (!servo || servo.missaoId !== missaoId || servo.status !== "ATIVO") return { error: "Servo não encontrado nesta missão." };
 
-  const publico = publicoDoSetor(servo.setor);
-  const perguntas = await perguntasAtivas(db, missaoId, publico);
+  const perguntas = await perguntasAtivas(db, missaoId, PUBLICO);
   const entrada: Record<number, EntradaResposta> = {};
   for (const p of perguntas) {
     entrada[p.id] = { valores: formData.getAll(`p_${p.id}`).map(String), outra: texto(formData, `p_${p.id}_outra`) };
@@ -182,11 +168,12 @@ export async function enviarKd(_prev: unknown, formData: FormData) {
   }
   try {
     await db.kdResposta.create({
-      data: { missaoId, servoId, publico, setor: servo.setor, respostas: JSON.stringify(v.respostas) },
+      data: { missaoId, servoId, publico: PUBLICO, setor: servo.setor, respostas: JSON.stringify(v.respostas) },
     });
   } catch {
-    return { error: "Você já respondeu o KD desta missão. Obrigado!" };
+    return { error: "Você já respondeu o Cadezão desta missão. Obrigado!" };
   }
-  revalidatePath("/kd", "layout");
+  after(() => enviarPendentes(db).catch((e) => console.error("[cadezao] falha na entrega", (e as Error).message)));
+  revalidatePath("/cadezao", "layout");
   return { ok: true as const };
 }

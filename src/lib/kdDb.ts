@@ -1,26 +1,20 @@
-// KD: perguntas no banco. missaoId nulo = modelo; cada missão ganha uma cópia do modelo na primeira vez que o KD dela
+// Cadezão (antes KD): perguntas no banco. missaoId nulo = modelo; cada missão ganha uma cópia do modelo na primeira vez que o KD dela
 // é aberto ou editado, e dali em diante é ajustada sem mexer no modelo nem nas outras missões.
 import type { PrismaClient } from "@prisma/client";
 import { paraBanco, paraForm, validarPergunta, type DadosPergunta } from "./servirPerguntasDb";
 import type { PerguntaForm } from "./servirRespostas";
-import type { Publico } from "./kdRegras";
+type Publico = "SERVOS";
 
-const NOTA = ["1", "2", "3", "4", "5"];
-// ponto de partida do modelo: troque pelas perguntas do KD de vocês em KD › Editar o modelo
+// Cadezão – Avaliação individual do servo (o mesmo para todos, líderes inclusive). O tema vem antes do " — ".
+const pergunta = (titulo: string): DadosPergunta => ({ titulo, tipo: "TEXTO_LONGO", obrigatoria: true, opcoes: [], permiteOutra: false });
 const MODELO_INICIAL: Record<Publico, DadosPergunta[]> = {
   SERVOS: [
-    { titulo: "De 1 a 5, como foi servir nesta missão?", tipo: "ESCOLHA_UMA", obrigatoria: true, opcoes: NOTA, permiteOutra: false },
-    { titulo: "De 1 a 5, como foi a organização do seu setor?", tipo: "ESCOLHA_UMA", obrigatoria: true, opcoes: NOTA, permiteOutra: false },
-    { titulo: "O que mais te marcou?", tipo: "TEXTO_LONGO", obrigatoria: false, opcoes: [], permiteOutra: false },
-    { titulo: "O que pode melhorar na próxima missão?", tipo: "TEXTO_LONGO", obrigatoria: false, opcoes: [], permiteOutra: false },
-    { titulo: "Você serviria de novo?", tipo: "SIM_NAO", obrigatoria: true, opcoes: [], permiteOutra: false },
-  ],
-  LIDERES: [
-    { titulo: "De 1 a 5, como foi liderar a sua tribo?", tipo: "ESCOLHA_UMA", obrigatoria: true, opcoes: NOTA, permiteOutra: false },
-    { titulo: "De 1 a 5, como foi o apoio da coordenação de líderes?", tipo: "ESCOLHA_UMA", obrigatoria: true, opcoes: NOTA, permiteOutra: false },
-    { titulo: "Algum campista precisa de acompanhamento depois do acampamento? Conte o que puder.", tipo: "TEXTO_LONGO", obrigatoria: false, opcoes: [], permiteOutra: false },
-    { titulo: "O que pode melhorar na próxima missão?", tipo: "TEXTO_LONGO", obrigatoria: false, opcoes: [], permiteOutra: false },
-    { titulo: "Você seria líder de novo?", tipo: "SIM_NAO", obrigatoria: true, opcoes: [], permiteOutra: false },
+    pergunta("1. Preparação espiritual — Como você se preparou espiritualmente para esta missão? Participou das reuniões, formações, Cerco de Jericó e buscou o Sacramento da Confissão?"),
+    pergunta("2. Autoavaliação — Como você avalia o seu serviço nesta missão? Como viveu o H2O (Humildade, Oração e Obediência), a pertença e o compromisso? Em que precisa melhorar?"),
+    pergunta("3. Unidade e fraternidade — Como foi seu relacionamento com os demais servos e com a coordenação do setor? Você se sentiu acolhido, respeitado e escutado? Como foram vividos os momentos de oração e partilha?"),
+    pergunta("4. Avaliação do setor — Como você avalia a organização, a coordenação e o desempenho do setor em que serviu? Quais foram os pontos positivos e o que precisa melhorar?"),
+    pergunta("5. Frutos espirituais — O que Deus lhe ensinou por meio desta missão? O que essa experiência acrescentou à sua caminhada de fé?"),
+    pergunta("6. Sugestões e partilha livre — Quais sugestões você apresenta para melhorar o setor e as próximas missões? Existe alguma situação, dificuldade ou experiência que gostaria de partilhar e que não foi contemplada nas perguntas anteriores?"),
   ],
 };
 
@@ -49,15 +43,17 @@ export async function perguntasAtivas(db: PrismaClient, missaoId: number, public
   return ps.map(paraForm);
 }
 
-async function temRespostas(db: PrismaClient, perguntaId: number) {
-  return (await db.kdResposta.count({ where: { respostas: { contains: `"perguntaId":${perguntaId},` } } })) > 0;
+// depois de entregue à Governança o texto sai daqui; por isso "tem respostas" = a missão já recebeu alguma resposta
+async function missaoTemRespostas(db: PrismaClient, missaoId: number | null) {
+  return missaoId != null && (await db.kdResposta.count({ where: { missaoId } })) > 0;
 }
 
 export async function perguntasAdmin(db: PrismaClient, missaoId: number | null, publico: Publico) {
   if (missaoId == null) await garantirModelo(db, publico);
   else await garantirPerguntasDaMissao(db, missaoId, publico);
   const ps = await db.kdPergunta.findMany({ where: { missaoId, publico }, orderBy: [{ ordem: "asc" }, { id: "asc" }] });
-  return Promise.all(ps.map(async (p) => ({ ...paraForm(p), ativa: p.ativa, ordem: p.ordem, temRespostas: missaoId == null ? false : await temRespostas(db, p.id) })));
+  const tem = await missaoTemRespostas(db, missaoId);
+  return ps.map((p) => ({ ...paraForm(p), ativa: p.ativa, ordem: p.ordem, temRespostas: tem }));
 }
 
 export async function salvarPergunta(db: PrismaClient, escopo: { missaoId: number | null; publico: Publico }, id: number | null, d: DadosPergunta) {
@@ -66,7 +62,7 @@ export async function salvarPergunta(db: PrismaClient, escopo: { missaoId: numbe
   if (id) {
     const atual = await db.kdPergunta.findUnique({ where: { id } });
     if (!atual || atual.missaoId !== escopo.missaoId || atual.publico !== escopo.publico) return { ok: false as const, erro: "Pergunta não encontrada." };
-    if (atual.tipo !== v.dados.tipo && (await temRespostas(db, id))) return { ok: false as const, erro: "Esta pergunta já tem respostas: não dá para trocar o tipo. Crie outra e desative esta." };
+    if (atual.tipo !== v.dados.tipo && (await missaoTemRespostas(db, atual.missaoId))) return { ok: false as const, erro: "Esta pergunta já tem respostas: não dá para trocar o tipo. Crie outra e desative esta." };
     await db.kdPergunta.update({ where: { id }, data: paraBanco(v.dados) });
     return { ok: true as const };
   }

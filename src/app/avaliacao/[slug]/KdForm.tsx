@@ -2,11 +2,34 @@
 
 import { useRef, useState, useTransition } from "react";
 import { enviarKd, identificarServoKd, sugerirNomesKd } from "@/lib/actionsKd";
-import type { Publico } from "@/lib/kdRegras";
+import { ENCERRAMENTO_CADEZAO, partesDoTitulo } from "@/lib/kdRegras";
 import type { PerguntaForm } from "@/lib/servirRespostas";
 import { PerguntaCampo } from "@/app/servir/[slug]/ServirForm";
 
-type Identificado = { passe: string; primeiroNome: string; publico: Publico };
+type Identificado = { passe: string; nome: string; setor: string };
+
+function Encerramento() {
+  return (
+    <div className="text-sm text-[var(--ink-soft)] space-y-1 text-center">
+      <p className="font-medium text-[var(--ink)]">{ENCERRAMENTO_CADEZAO[0]}</p>
+      {ENCERRAMENTO_CADEZAO.slice(1).map((p) => (
+        <p key={p}>{p}</p>
+      ))}
+    </div>
+  );
+}
+
+// "1. Preparação espiritual — Como você…": o tema em destaque e o texto da pergunta embaixo
+function Pergunta({ p, erro }: { p: PerguntaForm; erro?: string }) {
+  const { tema, texto } = partesDoTitulo(p.titulo);
+  if (!tema) return <PerguntaCampo p={p} erro={erro} />;
+  return (
+    <div className="space-y-1">
+      <h3 className="font-[var(--font-spectral)] text-lg text-[var(--ink)]">{tema}</h3>
+      <PerguntaCampo p={{ ...p, titulo: texto }} erro={erro} />
+    </div>
+  );
+}
 
 function Erro({ texto }: { texto?: string | null }) {
   return texto ? (
@@ -16,7 +39,7 @@ function Erro({ texto }: { texto?: string | null }) {
   ) : null;
 }
 
-export default function KdForm({ missaoId, perguntas }: { missaoId: number; perguntas: Record<Publico, PerguntaForm[]> }) {
+export default function KdForm({ missaoId, missaoNome, perguntas }: { missaoId: number; missaoNome: string; perguntas: PerguntaForm[] }) {
   const [quem, setQuem] = useState<Identificado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
@@ -51,7 +74,7 @@ export default function KdForm({ missaoId, perguntas }: { missaoId: number; perg
       const r = await identificarServoKd(null, dados);
       if ("ok" in r && r.ok) {
         setErro(null);
-        setQuem({ passe: r.passe, primeiroNome: r.primeiroNome, publico: r.publico });
+        setQuem({ passe: r.passe, nome: r.nome, setor: r.setor });
       } else setErro(r.error ?? "Não foi possível continuar.");
     });
   }
@@ -72,10 +95,10 @@ export default function KdForm({ missaoId, perguntas }: { missaoId: number; perg
 
   if (enviado) {
     return (
-      <div className="card p-6 text-center space-y-2" role="status">
+      <div className="card p-6 text-center space-y-4" role="status">
         <p className="text-[0.65rem] uppercase tracking-[0.3em] text-[var(--sky)]">Resposta recebida</p>
-        <h2 className="font-[var(--font-spectral)] text-2xl text-[var(--ink)]">Obrigado, {quem?.primeiroNome}!</h2>
-        <p className="text-sm text-[var(--ink-soft)]/80">Sua resposta ajuda a preparar a próxima missão.</p>
+        <h2 className="font-[var(--font-spectral)] text-2xl text-[var(--ink)]">Obrigado, {quem?.nome.split(" ")[0]}!</h2>
+        <Encerramento />
       </div>
     );
   }
@@ -145,12 +168,19 @@ export default function KdForm({ missaoId, perguntas }: { missaoId: number; perg
     <form onSubmit={enviar} className="card p-6 space-y-5">
       <input type="hidden" name="missaoId" value={missaoId} />
       <input type="hidden" name="passe" value={quem.passe} />
-      <p className="text-sm text-[var(--ink)]">
-        Olá, <strong>{quem.primeiroNome}</strong>! {quem.publico === "LIDERES" ? "Este é o KD dos líderes." : "Este é o KD dos servos."}
-      </p>
-      {perguntas[quem.publico].map((p) => (
-        <PerguntaCampo key={p.id} p={p} erro={erros[`p_${p.id}`]} />
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm rounded bg-[var(--paper)] p-3">
+        <dt className="text-[var(--ink-soft)]">Nome do servo:</dt>
+        <dd className="font-medium text-[var(--ink)]">{quem.nome}</dd>
+        <dt className="text-[var(--ink-soft)]">Missão:</dt>
+        <dd className="text-[var(--ink)]">{missaoNome}</dd>
+        <dt className="text-[var(--ink-soft)]">Setor em que serviu:</dt>
+        <dd className="text-[var(--ink)]">{quem.setor}</dd>
+      </dl>
+      {perguntas.map((p) => (
+        <Pergunta key={p.id} p={p} erro={erros[`p_${p.id}`]} />
       ))}
+      <hr className="border-[var(--line)]" />
+      <Encerramento />
       <Erro texto={erro} />
       <button disabled={pending} className="btn-primary w-full py-2.5">
         {pending ? "Enviando..." : "Enviar"}

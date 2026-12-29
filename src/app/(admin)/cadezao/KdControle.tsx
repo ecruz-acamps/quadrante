@@ -14,7 +14,7 @@ export default function KdControle({ missaoId, missaoNome, aberto, slug }: { mis
     const texto =
       oque === "link"
         ? link
-        : `Servos do ${missaoNome}: a missão terminou e queremos ouvir vocês! Respondam o KD (é anônimo): ${link}\nPara entrar, use o seu nome completo e os 4 últimos números do celular.`;
+        : `Servos do ${missaoNome}: a missão terminou e queremos ouvir cada um de vocês! Respondam o Cadezão (avaliação individual do servo, confidencial): ${link}\nPara entrar, use o seu nome completo e os 4 últimos números do celular.`;
     try {
       await navigator.clipboard.writeText(texto);
       setCopiado(oque);
@@ -42,7 +42,7 @@ export default function KdControle({ missaoId, missaoNome, aberto, slug }: { mis
           onClick={() => startTransition(() => definirKdAberto(missaoId, !aberto))}
           className={aberto ? "btn-link px-4 py-2 border border-[var(--line)] rounded" : "btn-primary px-4 py-2"}
         >
-          {pending ? "Salvando..." : aberto ? "Fechar o KD" : "Abrir o KD"}
+          {pending ? "Salvando..." : aberto ? "Fechar o Cadezão" : "Abrir o Cadezão"}
         </button>
         {caminho && aberto && (
           <>
@@ -60,7 +60,7 @@ export default function KdControle({ missaoId, missaoNome, aberto, slug }: { mis
       </div>
       {!slug && (
         <p className="text-xs text-[var(--ink-soft)]/70">
-          Ao abrir, a missão ganha uma cópia das perguntas do modelo (Configurações › Modelo do KD) e um link próprio.
+          Ao abrir, a missão ganha uma cópia das perguntas do modelo (Configurações › Cadezão) e um link próprio.
         </p>
       )}
     </div>
