@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { lerSetores, resumoAvaliacao } from "@/lib/cadeLideres";
 import { TIPOS_MISSAO } from "@/lib/constants";
 import { edicaoDe } from "@/lib/missoes";
 import { nuncaServiram, type SituacaoNuncaServiu } from "@/lib/nuncaServiram";
@@ -43,6 +44,7 @@ export default async function NuncaServiramPage({
         cidade: true,
         missao: { select: { id: true, nome: true, encerradaEm: true } },
         tribo: { select: { nome: true } },
+        avaliacaoLider: { select: { posEncontros: true, comunidade: true, setores: true, observacao: true } },
       },
       orderBy: { nome: "asc" },
     }),
@@ -179,6 +181,7 @@ export default async function NuncaServiramPage({
                             </span>
                           )}
                           {ficha.cidade && <span className="block text-xs text-[var(--ink-soft)]/60">{ficha.cidade}</span>}
+                          {ficha.avaliacaoLider && <CadeLideres a={ficha.avaliacaoLider} />}
                         </td>
                         <td className="px-4 py-2">{ficha.nucleo}</td>
                         <td className="px-4 py-2 whitespace-nowrap">
@@ -204,6 +207,27 @@ export default async function NuncaServiramPage({
         ))}
       </div>
     </div>
+  );
+}
+
+// o que os líderes da tribo disseram no Cade dos líderes (ajuda a chamar para servir)
+function CadeLideres({ a }: { a: { posEncontros: number | null; comunidade: string | null; setores: string; observacao: string | null } }) {
+  const setores = lerSetores(a.setores);
+  const resumo = resumoAvaliacao({ posEncontros: a.posEncontros, comunidade: a.comunidade, setores: [] });
+  return (
+    <span className="mt-1 block text-xs" title="Cade dos líderes">
+      {setores.length > 0 && (
+        <span className="mr-1 inline-flex flex-wrap gap-1">
+          {setores.map((s) => (
+            <span key={s} className="rounded-full bg-[var(--sky)]/10 px-2 py-0.5 text-[0.65rem] font-medium text-[var(--ink)]">
+              {s}
+            </span>
+          ))}
+        </span>
+      )}
+      {resumo && <span className="text-[var(--ink-soft)]/70">{resumo}</span>}
+      {a.observacao && <span className="block italic text-[var(--ink-soft)]/70">“{a.observacao}”</span>}
+    </span>
   );
 }
 

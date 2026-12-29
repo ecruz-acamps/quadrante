@@ -39,6 +39,7 @@ Termos do movimento:
 - "Serviu" = Servo com status ATIVO numa Missao com encerradaEm preenchido. RECUSOU/DESISTIU não contam.
 - Para ligar Neocampista e Pessoa (quem foi campista e depois serviu) compare o CPF (só dígitos) ou, sem CPF, o nome.
 - Tribo/TriboLider: as tribos dos neocampistas e seus líderes (servos). Candidato: inscrição para servir.
+- AvaliacaoLider: Cade dos líderes, a avaliação de cada neocampista pelos líderes da tribo (pós-encontros de 0 a 5, comunidade SIM/NAO/NAO_SEI, setores em JSON).
 
 Esquema (Prisma; os comentários explicam os campos):
 ${esquema}`;
