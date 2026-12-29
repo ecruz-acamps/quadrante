@@ -52,7 +52,7 @@ const INICIAIS: (DadosPergunta)[] = [
   { titulo: "Em que ano você começou a servir em sua paróquia?", tipo: "NUMERO", obrigatoria: false, opcoes: [], permiteOutra: false },
 ];
 
-function paraBanco(d: DadosPergunta) {
+export function paraBanco(d: DadosPergunta) {
   return {
     titulo: d.titulo,
     tipo: d.tipo,
@@ -69,7 +69,7 @@ export async function garantirPerguntasIniciais(db: PrismaClient): Promise<void>
   });
 }
 
-function opcoesDe(json: string | null): string[] {
+export function opcoesDe(json: string | null): string[] {
   if (!json) return [];
   try {
     const v: unknown = JSON.parse(json);
@@ -79,7 +79,7 @@ function opcoesDe(json: string | null): string[] {
   }
 }
 
-function paraForm(p: { id: number; titulo: string; tipo: string; obrigatoria: boolean; opcoes: string | null; permiteOutra: boolean }): PerguntaForm {
+export function paraForm(p: { id: number; titulo: string; tipo: string; obrigatoria: boolean; opcoes: string | null; permiteOutra: boolean }): PerguntaForm {
   return {
     id: p.id,
     titulo: p.titulo,
@@ -105,7 +105,7 @@ export async function listarPerguntasAdmin(db: PrismaClient): Promise<PerguntaAd
   return Promise.all(ps.map(async (p) => ({ ...paraForm(p), ativa: p.ativa, ordem: p.ordem, temRespostas: await temRespostas(db, p.id) })));
 }
 
-function validar(d: DadosPergunta): { ok: true; dados: DadosPergunta } | { ok: false; erro: string } {
+export function validarPergunta(d: DadosPergunta): { ok: true; dados: DadosPergunta } | { ok: false; erro: string } {
   const titulo = d.titulo.trim();
   if (!titulo || titulo.length > 200) return { ok: false, erro: "O título é obrigatório (até 200 caracteres)." };
   if (!TIPOS_PERGUNTA.includes(d.tipo)) return { ok: false, erro: "Tipo de pergunta inválido." };
@@ -119,7 +119,7 @@ function validar(d: DadosPergunta): { ok: true; dados: DadosPergunta } | { ok: f
 }
 
 export async function criarPergunta(db: PrismaClient, d: DadosPergunta): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
-  const v = validar(d);
+  const v = validarPergunta(d);
   if (!v.ok) return v;
   const ultima = await db.perguntaServir.aggregate({ _max: { ordem: true } });
   const p = await db.perguntaServir.create({ data: { ordem: (ultima._max.ordem ?? 0) + 1, ...paraBanco(v.dados) } });
@@ -127,7 +127,7 @@ export async function criarPergunta(db: PrismaClient, d: DadosPergunta): Promise
 }
 
 export async function atualizarPergunta(db: PrismaClient, id: number, d: DadosPergunta): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const v = validar(d);
+  const v = validarPergunta(d);
   if (!v.ok) return v;
   const atual = await db.perguntaServir.findUnique({ where: { id } });
   if (!atual) return { ok: false, erro: "Pergunta não encontrada." };

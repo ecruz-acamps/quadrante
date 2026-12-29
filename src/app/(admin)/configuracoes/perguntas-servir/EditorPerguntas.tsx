@@ -6,6 +6,14 @@ import { TIPOS_PERGUNTA, type PerguntaForm } from "@/lib/servirRespostas";
 
 type PerguntaAdmin = PerguntaForm & { ativa: boolean; ordem: number; temRespostas: boolean };
 
+// ações do editor: por padrão, as do formulário "Quero servir"; o KD passa as dele (já presas à missão e ao público)
+export type AcoesEditor = {
+  salvar: (prev: unknown, formData: FormData) => Promise<{ error?: string; ok?: true }>;
+  mover: (id: number, direcao: "cima" | "baixo") => Promise<void>;
+  ativar: (id: number, ativa: boolean) => Promise<void>;
+};
+const ACOES_SERVIR: AcoesEditor = { salvar: salvarPerguntaServir, mover: moverPerguntaServir, ativar: ativarPerguntaServir };
+
 const ROTULO_TIPO: Record<string, string> = {
   TEXTO_CURTO: "Texto curto",
   TEXTO_LONGO: "Texto longo",
@@ -16,7 +24,7 @@ const ROTULO_TIPO: Record<string, string> = {
   DATA: "Data",
 };
 
-function Formulario({ pergunta, onFechar }: { pergunta: PerguntaAdmin | null; onFechar: () => void }) {
+function Formulario({ pergunta, onFechar, salvar }: { pergunta: PerguntaAdmin | null; onFechar: () => void; salvar: AcoesEditor["salvar"] }) {
   const [tipo, setTipo] = useState(pergunta?.tipo ?? "TEXTO_CURTO");
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -26,7 +34,7 @@ function Formulario({ pergunta, onFechar }: { pergunta: PerguntaAdmin | null; on
     e.preventDefault();
     const dados = new FormData(e.currentTarget);
     startTransition(async () => {
-      const r = await salvarPerguntaServir(null, dados);
+      const r = await salvar(null, dados);
       if ("error" in r && r.error) setErro(r.error);
       else onFechar();
     });
@@ -94,7 +102,7 @@ function Formulario({ pergunta, onFechar }: { pergunta: PerguntaAdmin | null; on
   );
 }
 
-export default function EditorPerguntas({ perguntas }: { perguntas: PerguntaAdmin[] }) {
+export default function EditorPerguntas({ perguntas, acoes = ACOES_SERVIR }: { perguntas: PerguntaAdmin[]; acoes?: AcoesEditor }) {
   const [editando, setEditando] = useState<PerguntaAdmin | "nova" | null>(null);
   const [, startTransition] = useTransition();
 
@@ -110,6 +118,7 @@ export default function EditorPerguntas({ perguntas }: { perguntas: PerguntaAdmi
           key={editando === "nova" ? "nova" : editando.id}
           pergunta={editando === "nova" ? null : editando}
           onFechar={() => setEditando(null)}
+          salvar={acoes.salvar}
         />
       )}
       <ol className="space-y-2">
@@ -129,7 +138,7 @@ export default function EditorPerguntas({ perguntas }: { perguntas: PerguntaAdmi
                 type="button"
                 aria-label="Subir"
                 disabled={i === 0}
-                onClick={() => startTransition(() => moverPerguntaServir(p.id, "cima"))}
+                onClick={() => startTransition(() => acoes.mover(p.id, "cima"))}
                 className="btn-link"
               >
                 ↑
@@ -138,7 +147,7 @@ export default function EditorPerguntas({ perguntas }: { perguntas: PerguntaAdmi
                 type="button"
                 aria-label="Descer"
                 disabled={i === perguntas.length - 1}
-                onClick={() => startTransition(() => moverPerguntaServir(p.id, "baixo"))}
+                onClick={() => startTransition(() => acoes.mover(p.id, "baixo"))}
                 className="btn-link"
               >
                 ↓
@@ -148,7 +157,7 @@ export default function EditorPerguntas({ perguntas }: { perguntas: PerguntaAdmi
               </button>
               <button
                 type="button"
-                onClick={() => startTransition(() => ativarPerguntaServir(p.id, !p.ativa))}
+                onClick={() => startTransition(() => acoes.ativar(p.id, !p.ativa))}
                 className="btn-link"
               >
                 {p.ativa ? "Desativar" : "Ativar"}

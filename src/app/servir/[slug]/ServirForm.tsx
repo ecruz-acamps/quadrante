@@ -35,7 +35,7 @@ function SimNao({ nome, obrigatorio, onChange }: { nome: string; obrigatorio?: b
   );
 }
 
-function PerguntaCampo({ p, erro }: { p: PerguntaForm; erro?: string }) {
+export function PerguntaCampo({ p, erro }: { p: PerguntaForm; erro?: string }) {
   const nome = `p_${p.id}`;
   const rotulo = p.titulo + (p.obrigatoria ? " *" : "");
   const escolha = p.tipo === "ESCOLHA_UMA" || p.tipo === "ESCOLHA_VARIAS";
