@@ -56,8 +56,8 @@ export default async function CadezaoPage({ searchParams }: { searchParams: Prom
         <p className="text-sm text-[var(--ink-soft)]/80">
           Avaliação individual do servo, respondida depois da missão (o mesmo formulário para todos, líderes inclusive). Para
           responder, o servo digita o nome e os 4 últimos números do celular cadastrado aqui. As respostas são{" "}
-          <strong>entregues ao sistema de Governança</strong>, onde só o Presidente (Diretor Espiritual), o Coordenador da
-          Associação e o superadmin leem; aqui fica só quem respondeu.
+          <strong>entregues ao sistema de Governança</strong>, onde só o Presidente (Diretor Espiritual) e o Coordenador da
+          Associação leem; aqui fica só quem respondeu.
         </p>
       </div>
 

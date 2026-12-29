@@ -21,8 +21,8 @@ export default function GovernancaConfig({ url, temToken, pendentes }: { url: st
       className="card p-4 space-y-3 text-sm"
     >
       <p>
-        As respostas do Cadezão são entregues ao <strong>sistema de Governança</strong> (o do estatuto), onde só o Presidente, o
-        Coordenador da Associação e o superadmin leem. Lá, o token fica na variável <code>CADEZAO_API_TOKEN</code> (na Vercel ou no
+        As respostas do Cadezão são entregues ao <strong>sistema de Governança</strong> (o do estatuto), onde só o Presidente e o
+        Coordenador da Associação leem. Lá, o token fica na variável <code>CADEZAO_API_TOKEN</code> (na Vercel ou no
         arquivo <code>.env</code> do servidor próprio); cole aqui o mesmo valor.
       </p>
       <p>
