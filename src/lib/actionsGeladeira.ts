@@ -35,24 +35,21 @@ export async function colocarNaGeladeira(pessoaId: number, ate: string, motivo: 
   if (atual && usuario.role !== "SUPER") {
     return { erro: `Já está na geladeira até ${dataBR(atual.ate)}. Para mudar, fale com o SUPER.` };
   }
-  await db.$transaction(async (tx) => {
-    // SUPER mudando a geladeira de quem já está nela: encerra a anterior e registra a nova
-    if (atual) {
-      await tx.geladeiraPessoa.update({ where: { id: atual.id }, data: { retiradaEm: new Date(), retiradaPor: `${usuario.nome} (substituída)` } });
-    }
-    await tx.geladeiraPessoa.create({ data: { pessoaId, ate: v.ate, motivo: v.motivo, solicitadoPor: v.solicitadoPor, colocadaPor: usuario.nome } });
-  });
+  const dados = { ate: v.ate, motivo: v.motivo, solicitadoPor: v.solicitadoPor, colocadaPor: usuario.nome };
+  // SUPER mudando a geladeira de quem já está nela: troca o registro atual (a versão anterior não fica no histórico)
+  if (atual) await db.geladeiraPessoa.update({ where: { id: atual.id }, data: { ...dados, colocadaEm: new Date() } });
+  else await db.geladeiraPessoa.create({ data: { pessoaId, ...dados } });
   revalidar(pessoaId);
   return { ok: true };
 }
 
-// só o SUPER tira antes do prazo
+// só o SUPER tira antes do prazo; o registro é apagado (quem foi tirado não fica no histórico)
 export async function tirarDaGeladeira(geladeiraId: number): Promise<Resultado> {
   const usuario = await requireUser();
   if (!podeTirarDaGeladeira(usuario.role)) return { erro: "Só o SUPER tira da geladeira antes do prazo." };
   const g = await db.geladeiraPessoa.findUnique({ where: { id: geladeiraId } });
   if (!g || g.retiradaEm) return { erro: "Esta geladeira já foi encerrada." };
-  await db.geladeiraPessoa.update({ where: { id: g.id }, data: { retiradaEm: new Date(), retiradaPor: usuario.nome } });
+  await db.geladeiraPessoa.delete({ where: { id: g.id } });
   revalidar(g.pessoaId);
   return { ok: true };
 }

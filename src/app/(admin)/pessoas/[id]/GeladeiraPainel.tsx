@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { colocarNaGeladeira, tirarDaGeladeira } from "@/lib/actionsGeladeira";
 import { MENSAGEM_DIRETOR, dataBR } from "@/lib/geladeiraRegras";
 
-type Registro = { id: number; ate: string; motivo: string; solicitadoPor: string | null; colocadaPor: string; colocadaEm: string; retiradaEm: string | null; retiradaPor: string | null };
+type Registro = { id: number; ate: string; motivo: string; solicitadoPor: string | null; colocadaPor: string; colocadaEm: string };
 
 export default function GeladeiraPainel({
   pessoaId,
@@ -46,7 +46,7 @@ export default function GeladeiraPainel({
   }
 
   async function tirar() {
-    if (!ativa || !window.confirm(`Tirar ${nome} da geladeira agora (antes de ${dataBR(ativa.ate)})?`)) return;
+    if (!ativa || !window.confirm(`Tirar ${nome} da geladeira agora (antes de ${dataBR(ativa.ate)})? O registro é apagado e não fica no histórico.`)) return;
     setEnviando(true);
     const r = await tirarDaGeladeira(ativa.id).catch(() => ({ erro: "Falha na conexão." }));
     setEnviando(false);
@@ -107,11 +107,7 @@ export default function GeladeiraPainel({
               <li key={h.id}>
                 Até {dataBR(h.ate)} · {h.motivo}
                 {h.solicitadoPor ? ` · solicitado por ${h.solicitadoPor}` : ""} · colocada por {h.colocadaPor} em {new Date(h.colocadaEm).toLocaleDateString("pt-BR")}
-                {h.retiradaEm
-                  ? ` · tirada por ${h.retiradaPor} em ${new Date(h.retiradaEm).toLocaleDateString("pt-BR")}`
-                  : h.ate < hoje
-                    ? " · terminou no prazo"
-                    : ""}
+                {h.ate < hoje ? " · terminou no prazo" : ""}
               </li>
             ))}
           </ul>

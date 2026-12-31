@@ -23,7 +23,7 @@ export default async function GeladeiraPage() {
       <p className="text-sm text-[var(--ink-soft)]/80 mb-6">
         Servos que ficam um tempo sem poder servir. Até a data final, adicionar a pessoa como servo em qualquer missão pede o
         código de liberação do Discord. Para colocar alguém, abra a ficha dele em <Link href="/pessoas" className="underline">Pessoas</Link>{" "}
-        (ou clique no nome no Quadrante de servos). Só o SUPER tira antes do prazo.
+        (ou clique no nome no Quadrante de servos). Só o SUPER tira antes do prazo; quem é tirado não fica no histórico.
       </p>
 
       <div className="card overflow-hidden mb-8">
@@ -74,8 +74,7 @@ export default async function GeladeiraPage() {
                 <Link href={`/pessoas/${g.pessoa.id}#geladeira`} className="underline">
                   {g.pessoa.nome}
                 </Link>{" "}
-                · até {dataBR(g.ate)} · {g.motivo} ·{g.solicitadoPor ? ` solicitado por ${g.solicitadoPor} ·` : ""}{" "}
-                {g.retiradaEm ? `tirada por ${g.retiradaPor} em ${g.retiradaEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : "terminou no prazo"}
+                · até {dataBR(g.ate)} · {g.motivo} ·{g.solicitadoPor ? ` solicitado por ${g.solicitadoPor} ·` : ""} terminou no prazo
               </li>
             ))}
           </ul>
