@@ -165,8 +165,6 @@ export default async function FichaPessoaPage({
                 solicitadoPor: g.solicitadoPor,
                 colocadaPor: g.colocadaPor,
                 colocadaEm: g.colocadaEm.toISOString(),
-                retiradaEm: g.retiradaEm?.toISOString() ?? null,
-                retiradaPor: g.retiradaPor,
               }))
             : null
         }

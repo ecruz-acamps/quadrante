@@ -506,7 +506,8 @@ model DesistenciaNeocampista {
 }
 
 // "Geladeira": servo que fica um tempo sem poder servir (ver src/lib/geladeira.ts). Vale para todas as missões até a
-// data "ate" (inclusive). Colocam SUPER e ADMIN; só o SUPER tira antes do prazo. Enquanto vale, adicionar a pessoa como
+// data "ate" (inclusive). Colocam SUPER e ADMIN; só o SUPER tira antes do prazo, e aí o registro é apagado (sem histórico; retiradaEm/retiradaPor
+// ficam só nos registros antigos, apagados pela migração 20270101120000_geladeira_sem_historico). Enquanto vale, adicionar a pessoa como
 // servo exige o código de liberação do Discord (o mesmo do bloqueio de missões próximas).
 model GeladeiraPessoa {
   id          Int       @id @default(autoincrement())
