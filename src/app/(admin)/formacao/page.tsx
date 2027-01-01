@@ -16,7 +16,8 @@ export default async function FormacaoPage({ searchParams }: { searchParams: Pro
   if (!missao) return <p>Nenhuma missão ativa.</p>;
 
   const todos = await db.servo.findMany({
-    where: { missaoId: missao.id, status: "ATIVO" },
+    // só quem já disse "Sim" (ATIVO e confirmado); quem ainda será chamado não aparece na formação
+    where: { missaoId: missao.id, status: "ATIVO", confirmado: true },
     include: { pessoa: true },
     orderBy: [{ setor: "asc" }, { pessoa: { nome: "asc" } }],
   });
@@ -59,6 +60,10 @@ export default async function FormacaoPage({ searchParams }: { searchParams: Pro
           Exportar quem faltou
         </a>
       </div>
+      <p className="-mt-4 mb-5 text-sm text-[var(--ink-soft)]/70">
+        Só aparecem os servos que já disseram <strong>Sim</strong> (confirmados pelo coordenador do setor). Quem ainda será
+        chamado aparece aqui assim que confirmar.
+      </p>
 
       <div className="qd-surface mb-6 p-3 sm:p-4">
         <form className="flex flex-wrap gap-2.5">

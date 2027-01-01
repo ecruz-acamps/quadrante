@@ -31,6 +31,7 @@ export async function GET(req: Request) {
       where: {
         missaoId: missao.id,
         status: "ATIVO",
+        confirmado: true, // só quem já disse "Sim", como na tela
         ...(setorFiltro ? { setor: setorFiltro } : {}),
         OR: [{ formacao1: "Não" }, { formacao2: "Não" }, { formacao3: "Não" }],
       },
