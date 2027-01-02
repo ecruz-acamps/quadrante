@@ -20,6 +20,7 @@ import {
 import {
   aprovarCandidato, definirStatusCandidato, historicoDaPessoa, pessoasParecidas, registrarCandidato,
 } from "./servirCandidatos";
+import { ehPrimeiroServir } from "./primeiroServir";
 
 const texto = (formData: FormData, k: string) => String(formData.get(k) ?? "");
 
@@ -144,7 +145,12 @@ export async function parecidasDoCandidatoServir(candidatoId: number) {
   if (!acesso) return [];
   const c = acesso.candidato;
   const parecidas = await pessoasParecidas(db, { cpf: c.cpf, nome: c.nome, celular: c.celular }, c.missaoId);
-  return Promise.all(parecidas.map(async (p) => ({ ...p, historico: await historicoDaPessoa(db, p.id) })));
+  return Promise.all(
+    parecidas.map(async (p) => {
+      const registros = await db.servo.findMany({ where: { pessoaId: p.id }, select: { missaoId: true, status: true } });
+      return { ...p, historico: await historicoDaPessoa(db, p.id), primeiroServir: ehPrimeiroServir(registros, c.missaoId) };
+    }),
+  );
 }
 
 export async function aprovarCandidatoServir(_prev: unknown, formData: FormData) {

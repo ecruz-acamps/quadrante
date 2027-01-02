@@ -2,6 +2,7 @@
 
 import { descreverConflito } from "@/lib/chamado";
 import { textoGeladeira } from "@/lib/geladeiraRegras";
+import { ALERTA_PRIMEIRO_SERVIR, recomendarEvangelizacao } from "@/lib/primeiroServir";
 import { textoLiderAnterior } from "@/lib/liderAnterior";
 
 import { useState, useTransition } from "react";
@@ -229,6 +230,12 @@ export default function LinhaCandidato({
               Criar pessoa nova
             </label>
           </fieldset>
+          {parecidas !== null &&
+            recomendarEvangelizacao(pessoaId === "" || (parecidas.find((p) => String(p.id) === pessoaId)?.primeiroServir ?? false), setor) && (
+              <p role="note" className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                ⚠️ {ALERTA_PRIMEIRO_SERVIR}
+              </p>
+            )}
           {conflito && (
             <div className="rounded bg-[var(--signal)]/10 p-2 space-y-2">
               <p>{conflito} Precisa de um código de liberação.</p>

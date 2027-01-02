@@ -7,6 +7,7 @@ import { bloqueiosDe } from "@/lib/bloqueio";
 import { dataBR } from "@/lib/geladeiraRegras";
 import { requireUser, getMissaoAtiva, getMissoesPermitidas } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ALERTA_PRIMEIRO_SERVIR, recomendarEvangelizacao } from "@/lib/primeiroServir";
 import { ordenarSetores } from "@/lib/constants";
 import AdicionarServoModal from "./AdicionarServoModal";
 import ChamarEvangelizacaoModal from "./ChamarEvangelizacaoModal";
@@ -284,6 +285,11 @@ export default async function ServosPage({
                         {(missoesPorPessoa.get(s.pessoaId) ?? 1) <= 1 && (
                           <span className="whitespace-nowrap rounded-full bg-[#e6f2ea] px-2 py-0.5 font-[var(--font-plex-mono)] text-[0.65rem] font-medium text-[#2f6b45]">
                             1 servir
+                          </span>
+                        )}
+                        {(missoesPorPessoa.get(s.pessoaId) ?? 1) <= 1 && s.status === "ATIVO" && recomendarEvangelizacao(true, s.setor) && (
+                          <span title={ALERTA_PRIMEIRO_SERVIR} className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-900">
+                            ⚠️ recomendado: Evangelização
                           </span>
                         )}
                         {(missoesPorPessoa.get(s.pessoaId) ?? 1) > 1 && (

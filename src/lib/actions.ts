@@ -322,6 +322,10 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
     where: { missaoId, pessoaId: { in: pessoas.map((p) => p.id) } },
     select: { pessoaId: true, status: true },
   });
+  // quem já serviu (ATIVO) em outra missão: os demais são "primeiro servir" (alerta recomendando a Evangelização)
+  const jaServiram = new Set(
+    (await db.servo.findMany({ where: { missaoId: { not: missaoId }, status: "ATIVO", pessoaId: { in: pessoas.map((p) => p.id) } }, select: { pessoaId: true } })).map((s) => s.pessoaId),
+  );
   const statusNaMissao = new Map(servosNaMissao.map((s) => [s.pessoaId, s.status]));
 
   const campistaDe = await neocampistaPorNome(pessoas.map((p) => p.nome));
@@ -339,6 +343,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
       neocampista: campistaDe(p.nome),
       setorConsecutivo: await calcularSetorConsecutivo(p.id),
       missoesEmAndamento: emAndamento.get(p.id) ?? [],
+      primeiroServir: !jaServiram.has(p.id),
     }))
   );
 
@@ -373,6 +378,7 @@ export async function buscarPessoasGlobal(missaoId: number, termo: string) {
       },
       setorConsecutivo: null,
       missoesEmAndamento: [],
+      primeiroServir: true,
     });
   }
 

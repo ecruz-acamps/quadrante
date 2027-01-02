@@ -1,6 +1,7 @@
 "use client";
 
 import { descreverConflito } from "@/lib/chamado";
+import { ALERTA_PRIMEIRO_SERVIR, recomendarEvangelizacao } from "@/lib/primeiroServir";
 
 import NeocampistaBadge from "./NeocampistaBadge";
 import { useEffect, useRef, useState } from "react";
@@ -223,6 +224,12 @@ export default function AdicionarServoModal({
                 </button>
               </div>
             ) : null}
+
+            {selecionada && recomendarEvangelizacao(selecionada.primeiroServir, setor) && (
+              <div role="note" className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                ⚠️ {ALERTA_PRIMEIRO_SERVIR}
+              </div>
+            )}
 
             {selecionada && selecionada.setorConsecutivo && selecionada.setorConsecutivo.vezes >= 2 && selecionada.setorConsecutivo.setor === setor && !SETORES_SEM_ALERTA_CONSECUTIVO.includes(setor) && (
               <div className="rounded border border-[var(--signal)]/50 bg-[var(--signal)]/10 px-3 py-2 text-sm text-[var(--signal)]">
